@@ -1,6 +1,6 @@
-# Getrich1
+# Skilvra
 
-Getrich1 is a service marketplace with buyer requests, seller acceptance, work delivery, buyer approval, Whop payment verification and connected-account seller transfers.
+Skilvra is a service marketplace with buyer requests, seller acceptance, work delivery, buyer approval, Whop payment verification and connected-account seller transfers.
 
 ## Current implementation
 
@@ -45,7 +45,7 @@ The Whop API key used by the server must have permission to create connected sel
 
 Configure a Whop webhook to send `payment.succeeded` events to:
 
-`https://getrich1.vercel.app/api/whop/webhook`
+`https://skilvra.vercel.app/api/whop/webhook`
 
 Set the corresponding signing secret as `WHOP_WEBHOOK_SECRET` in Vercel. The webhook allows payment recovery if the buyer closes the browser before returning from checkout.
 
@@ -60,7 +60,7 @@ The server transfers the seller's service amount (booking subtotal) to the selle
 
 ## Base Sepolia USDC escrow (test-only)
 
-The repository now includes a separate non-upgradeable USDC escrow prototype under `contracts/OryvekaUsdcEscrow.sol`. It is hard-locked to chain ID 84532 (Base Sepolia), and the deployment script only permits the Base Sepolia network. It is not connected to live checkout or booking settlement and must not be represented as a production escrow.
+The repository now includes a separate non-upgradeable USDC escrow prototype under `contracts/SkilvraUsdcEscrow.sol`. It is hard-locked to chain ID 84532 (Base Sepolia), and the deployment script only permits the Base Sepolia network. It is not connected to live checkout or booking settlement and must not be represented as a production escrow.
 
 - Buyer funds a unique booking escrow with USDC.
 - Seller accepts and marks delivery.
