@@ -35,6 +35,7 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
   const [error, setError] = useState('');
   const [txHash, setTxHash] = useState('');
   const [paid, setPaid] = useState(false);
+  const walletConnectProjectId = (import.meta as any).env?.VITE_WALLETCONNECT_PROJECT_ID as string | undefined;
 
   useEffect(() => {
     let active = true;
@@ -58,6 +59,31 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'Crypto checkout request failed.');
     return data;
+  };
+
+  const connectWalletConnect = async () => {
+    if (!walletConnectProjectId) {
+      throw new Error('WalletConnect is not configured yet. Skilvra needs its Reown project ID before external wallet connections can be enabled.');
+    }
+    const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
+    const wc = await EthereumProvider.init({
+      projectId: walletConnectProjectId,
+      chains: [56],
+      optionalChains: [56],
+      showQrModal: true,
+      methods: ['eth_sendTransaction', 'personal_sign', 'eth_sign', 'eth_signTypedData', 'eth_signTypedData_v4'],
+      events: ['chainChanged', 'accountsChanged'],
+      metadata: {
+        name: 'Skilvra',
+        description: 'Skilvra marketplace payments',
+        url: window.location.origin,
+        icons: [],
+      },
+    });
+    await wc.connect();
+    const result = await connectEvmWallet(wc as unknown as Eip1193Provider);
+    setProvider(wc as unknown as Eip1193Provider);
+    setAddress(result.address);
   };
 
   const connect = async () => {
@@ -146,6 +172,7 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
         {!address ? <div className="flex flex-wrap gap-2">
           {wallets.length > 1 && <select value={selected} onChange={(e) => setSelected(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-3 text-sm">{wallets.map((wallet) => <option key={wallet.uuid} value={wallet.uuid}>{wallet.name}</option>)}</select>}
           <button type="button" disabled={busy || wallets.length === 0} onClick={() => void connect().catch((e) => setError(e.message))} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-bold disabled:opacity-50"><Wallet className="h-4 w-4"/>Connect wallet</button>
+          <button type="button" disabled={busy || !walletConnectProjectId} title={!walletConnectProjectId ? 'WalletConnect requires VITE_WALLETCONNECT_PROJECT_ID in the deployment environment.' : 'Connect an external wallet app'} onClick={() => void connectWalletConnect().catch((e) => setError(e instanceof Error ? e.message : 'WalletConnect connection failed.'))} className="w-full rounded-lg border border-indigo-400/40 bg-indigo-500/10 px-4 py-3 text-sm font-semibold text-indigo-100 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto">Connect another wallet app</button>
         </div> : <p className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200"><CheckCircle2 className="mr-2 inline h-4 w-4"/>Connected: {shortenWalletAddress(address)} · BNB Smart Chain</p>}
         <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100">This is a direct blockchain transfer, not escrow. Once confirmed, the payment is generally irreversible. Only approve if the seller, amount, token and network are correct. Network gas fees are paid separately in BNB.</p>
         <label className="flex items-start gap-3 text-xs leading-5 text-slate-300"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 h-4 w-4"/>I have reviewed the payment details and understand that confirmed crypto transfers are generally irreversible.</label>
