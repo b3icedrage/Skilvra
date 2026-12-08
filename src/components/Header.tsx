@@ -35,7 +35,7 @@ export function Header({ activeTab, onNavigate, isSignedIn, hasProfile, isSeller
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-6">
           <button type="button" onClick={() => onNavigate('home')} className="flex shrink-0 items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white"><Sparkles className="h-4 w-4" /></span>
-            <span className="text-xl font-bold tracking-tight text-slate-950">Oryveka</span>
+            <span className="text-xl font-bold tracking-tight text-slate-950">Skilvra</span>
           </button>
           <div className="flex items-center rounded-full bg-[#151C2C] p-1">
             <button type="button" onClick={() => onNavigate('onlineServices')} className={`rounded-full px-4 py-2 text-xs font-semibold ${activeTab !== 'localServices' ? 'bg-white/10 text-white shadow-sm' : 'text-slate-400'}`}><span className="mr-2 inline-block h-2 w-2 rounded-full bg-indigo-400 shadow-[0_0_8px_#818CF8]" />Online</button>
