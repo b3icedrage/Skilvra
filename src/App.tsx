@@ -76,7 +76,7 @@ const DEFAULT_SUBSCRIPTION: WhopSubscription = {
 };
 
 function MarketplaceApp() {
-  const getInitialTab = (): ActiveTab => window.location.pathname === '/online-services' ? 'onlineServices' : window.location.pathname === '/local-services' ? 'localServices' : window.location.pathname === '/explore' ? 'directory' : window.location.pathname === '/terms' || window.location.pathname === '/refund-policy' ? 'legal' : window.location.pathname === '/admin' ? 'admin' : 'home';
+  const getInitialTab = (): ActiveTab => window.location.pathname === '/online-services' ? 'onlineServices' : window.location.pathname === '/local-services' ? 'localServices' : window.location.pathname === '/explore' ? 'directory' : window.location.pathname === '/terms' || window.location.pathname === '/refund-policy' ? 'legal' : window.location.pathname === '/admin' ? 'admin' : window.location.pathname === '/requests' ? 'requests' : 'home';
   const [activeTab, setActiveTab] = useState<ActiveTab>(getInitialTab);
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -133,7 +133,7 @@ function MarketplaceApp() {
   useEffect(() => {
     const syncRoute = () => {
       const path = window.location.pathname;
-      setActiveTab(path === '/online-services' ? 'onlineServices' : path === '/local-services' ? 'localServices' : path === '/explore' ? 'directory' : path === '/terms' || path === '/refund-policy' ? 'legal' : path === '/admin' ? 'admin' : 'home');
+      setActiveTab(path === '/online-services' ? 'onlineServices' : path === '/local-services' ? 'localServices' : path === '/explore' ? 'directory' : path === '/terms' || path === '/refund-policy' ? 'legal' : path === '/admin' ? 'admin' : path === '/requests' ? 'requests' : 'home');
     };
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
@@ -1091,11 +1091,12 @@ function MarketplaceApp() {
       />
 
       <FixedBottomNav
-        active={accountDrawerOpen ? 'account' : activeTab === 'bookings' ? 'orders' : activeTab === 'notifications' ? 'messages' : 'explore'}
+        active={accountDrawerOpen ? 'account' : activeTab === 'bookings' ? 'orders' : activeTab === 'notifications' ? 'messages' : activeTab === 'requests' ? 'requests' : 'explore'}
         orderCount={bookings.filter((booking) => booking.status === 'pending' && (booking.clientId === activeUserId || booking.providerOwnerId === activeUserId)).length}
         onNavigate={(tab: Exclude<MobileNavTab, 'account'>) => {
           if (tab === 'explore') handleNavigate('directory');
           else if (tab === 'orders') handleNavigate('bookings');
+          else if (tab === 'requests') handleNavigate('requests');
           else handleNavigate('notifications');
         }}
         onAccount={() => setAccountDrawerOpen(true)}
