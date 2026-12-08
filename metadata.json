@@ -1,5 +1,5 @@
 {
-  "name": "Guildwork",
+  "name": "Skilvra",
   "description": "Discover, filter, and book vetted professionals for online and physical services with integrated Whop payments and subscriptions.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
