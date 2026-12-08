@@ -11,7 +11,7 @@ export default async function handler(req: any, res: any) {
   try {
     const user = await verifyFirebaseRequest(req);
     const bookingId = typeof req.body?.bookingId === 'string' ? req.body.bookingId : '';
-    if (!/^bk_[A-Za-z0-9_-]+$/.test(bookingId)) return res.status(400).json({ error: 'Invalid booking ID.' });
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(bookingId)) return res.status(400).json({ error: 'Invalid booking ID.' });
     const contractAddress = process.env.BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS?.trim();
     if (!contractAddress || !isAddress(contractAddress)) return res.status(503).json({ error: 'BSC crypto checkout is not enabled yet.' });
     const buyerWallet = getAddress(String(req.body?.buyerWallet ?? ''));
