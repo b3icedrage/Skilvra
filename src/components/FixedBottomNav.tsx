@@ -1,7 +1,7 @@
 import React from 'react';
-import { Compass, MessageCircle, ShoppingBag, UserRound } from 'lucide-react';
+import { Compass, MessageCircle, ShoppingBag, UserRound, ClipboardList } from 'lucide-react';
 
-export type MobileNavTab = 'explore' | 'orders' | 'messages' | 'account';
+export type MobileNavTab = 'explore' | 'orders' | 'requests' | 'messages' | 'account';
 
 interface FixedBottomNavProps {
   active: MobileNavTab;
@@ -13,13 +13,14 @@ interface FixedBottomNavProps {
 const tabs = [
   { id: 'explore', label: 'Explore', Icon: Compass },
   { id: 'orders', label: 'Orders', Icon: ShoppingBag },
+  { id: 'requests', label: 'Requests', Icon: ClipboardList },
   { id: 'messages', label: 'Messages', Icon: MessageCircle },
 ] as const;
 
 export function FixedBottomNav({ active, orderCount, onNavigate, onAccount }: FixedBottomNavProps) {
   return (
     <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#0B0F19]/95 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] text-slate-400 shadow-[0_-12px_32px_rgba(0,0,0,0.24)] backdrop-blur-lg md:hidden">
-      <div className="mx-auto grid max-w-xl grid-cols-4">
+      <div className="mx-auto grid max-w-xl grid-cols-5">
         {tabs.map(({ id, label, Icon }) => {
           const selected = active === id;
           return (
