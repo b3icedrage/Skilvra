@@ -17,8 +17,9 @@
 3. Set these server/local environment variables in an untracked `.env` file:
    - `BSC_TESTNET_RPC_URL`
    - `DEPLOYER_PRIVATE_KEY` (test wallet only; never commit or paste into chat)
-   - `BSC_TESTNET_USDT_ADDRESS`
-   - optional `ESCROW_FEE_RECIPIENT` (defaults to the Skilvra treasury above)
+   - `BSC_TESTNET_USDT_ADDRESS` (optional override; defaults to the USDT token linked from the official BNB testnet faucet: `0x337610d27c682E347C9cD60BD4b3b107C9d34dDd`)
+   - `BSC_TESTNET_FEE_RECIPIENT` (optional; defaults to the Skilvra treasury above)
+   - The deploy script checks the token contract code, reported symbol, and supported decimals before deployment.
 4. Run `npm run bsc:compile` then `npm run bsc:deploy:testnet`.
 5. Verify the deployed source and constructor arguments on BscScan Testnet.
 6. Add the contract address and token address to the app's public network configuration only after the deployment has been independently verified.
