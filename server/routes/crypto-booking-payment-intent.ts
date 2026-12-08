@@ -48,7 +48,10 @@ export default async function handler(req: any, res: any) {
     // explicit stablecoin-denominated quote; the checkout displays the amount before approval.
     const grossAmount = (BigInt(pricing.totalCents) * 10n ** 16n).toString();
     const feeBps = Math.round(pricing.feeRatePercent * 100);
-    const rpc = new JsonRpcProvider(process.env.BSC_MAINNET_RPC_URL?.trim() || 'https://bsc-dataseed.bnbchain.org', CHAIN_ID);\n    const paymentContract = new Contract(contractAddress, ['function getSellerFeeBps(address seller) view returns (uint16)'], rpc);\n    const configuredFeeBps = Number(await paymentContract.getSellerFeeBps(sellerWallet));\n    if (configuredFeeBps !== feeBps) return res.status(409).json({ error: 'The on-chain seller fee is not synchronized with this seller plan. Checkout is paused until the contract fee is updated.' });
+    const rpc = new JsonRpcProvider(process.env.BSC_MAINNET_RPC_URL?.trim() || 'https://bsc-dataseed.bnbchain.org', CHAIN_ID);
+    const paymentContract = new Contract(contractAddress, ['function getSellerFeeBps(address seller) view returns (uint16)'], rpc);
+    const configuredFeeBps = Number(await paymentContract.getSellerFeeBps(sellerWallet));
+    if (configuredFeeBps !== feeBps) return res.status(409).json({ error: 'The on-chain seller fee is not synchronized with this seller plan. Checkout is paused until the contract fee is updated.' });
     const workId = keccak256(toUtf8Bytes(`skilvra:booking:${bookingId}`));
     const intentRef = db.collection('cryptoPaymentIntents').doc(bookingId);
     const existing = await intentRef.get();
