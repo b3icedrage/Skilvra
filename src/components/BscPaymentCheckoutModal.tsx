@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserProvider, Contract, formatUnits } from 'ethers';
 import { CheckCircle2, Loader2, Wallet, X } from 'lucide-react';
-import { discoverEvmWallets, connectEvmWallet, shortenWalletAddress, type Eip1193Provider, type WalletInfo } from '../utils/evm-wallet';
+import { discoverEvmWallets, connectEvmWallet, connectWalletConnectWallet, shortenWalletAddress, type Eip1193Provider, type WalletInfo } from '../utils/evm-wallet';
 import type { ServiceBooking } from '../utils/marketplace';
 
 const TOKEN_ABI = [
@@ -63,26 +63,10 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
 
   const connectWalletConnect = async () => {
     if (!walletConnectProjectId) {
-      throw new Error('WalletConnect is not configured yet. Skilvra needs its Reown project ID before external wallet connections can be enabled.');
+      throw new Error('Wallet connections are temporarily unavailable. Please try again later.');
     }
-    const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
-    const wc = await EthereumProvider.init({
-      projectId: walletConnectProjectId,
-      chains: [56],
-      optionalChains: [56],
-      showQrModal: true,
-      methods: ['eth_sendTransaction', 'personal_sign', 'eth_sign', 'eth_signTypedData', 'eth_signTypedData_v4'],
-      events: ['chainChanged', 'accountsChanged'],
-      metadata: {
-        name: 'Skilvra',
-        description: 'Skilvra marketplace payments',
-        url: window.location.origin,
-        icons: [],
-      },
-    });
-    await wc.connect();
-    const result = await connectEvmWallet(wc as unknown as Eip1193Provider);
-    setProvider(wc as unknown as Eip1193Provider);
+    const result = await connectWalletConnectWallet(walletConnectProjectId);
+    setProvider(result.provider);
     setAddress(result.address);
   };
 
@@ -170,9 +154,9 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
           </div> : <p className="mt-2 text-xs text-slate-400">The server will calculate your exact amount and fee before the wallet asks you to approve payment.</p>}
         </div>
         {!address ? <div className="flex flex-wrap gap-2">
-          {wallets.length > 1 && <select value={selected} onChange={(e) => setSelected(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-3 text-sm">{wallets.map((wallet) => <option key={wallet.uuid} value={wallet.uuid}>{wallet.name}</option>)}</select>}
-          <button type="button" disabled={busy || wallets.length === 0} onClick={() => void connect().catch((e) => setError(e.message))} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-bold disabled:opacity-50"><Wallet className="h-4 w-4"/>Connect wallet</button>
-          <button type="button" disabled={busy || !walletConnectProjectId} title={!walletConnectProjectId ? 'WalletConnect requires VITE_WALLETCONNECT_PROJECT_ID in the deployment environment.' : 'Connect an external wallet app'} onClick={() => void connectWalletConnect().catch((e) => setError(e instanceof Error ? e.message : 'WalletConnect connection failed.'))} className="w-full rounded-lg border border-indigo-400/40 bg-indigo-500/10 px-4 py-3 text-sm font-semibold text-indigo-100 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto">Connect another wallet app</button>
+          <button type="button" disabled={busy || !walletConnectProjectId} onClick={() => void connectWalletConnect().catch((e) => setError(e instanceof Error ? e.message : 'Wallet connection failed.'))} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"><Wallet className="h-4 w-4"/>Choose wallet</button>
+          {wallets.length > 0 && <button type="button" disabled={busy} onClick={() => void connect().catch((e) => setError(e instanceof Error ? e.message : 'Browser wallet connection failed.'))} className="w-full rounded-lg border border-white/15 px-4 py-3 text-sm font-semibold text-slate-200 disabled:opacity-50">Use wallet in this browser</button>}
+          <p className="w-full text-xs text-slate-400">Choose Wallet opens a secure wallet list for Bitcoin.com Wallet and other compatible apps. You will review any connection request in your wallet.</p>
         </div> : <p className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200"><CheckCircle2 className="mr-2 inline h-4 w-4"/>Connected: {shortenWalletAddress(address)} · BNB Smart Chain</p>}
         <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100">This is a direct blockchain transfer, not escrow. Once confirmed, the payment is generally irreversible. Only approve if the seller, amount, token and network are correct. Network gas fees are paid separately in BNB.</p>
         <label className="flex items-start gap-3 text-xs leading-5 text-slate-300"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1 h-4 w-4"/>I have reviewed the payment details and understand that confirmed crypto transfers are generally irreversible.</label>
