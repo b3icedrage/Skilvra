@@ -104,3 +104,32 @@ export function shortenWalletAddress(address: string): string {
     ? `${address.slice(0, 6)}…${address.slice(-4)}`
     : '';
 }
+
+
+/** Open the WalletConnect wallet chooser for external mobile wallets. */
+export async function connectWalletConnectWallet(projectId: string): Promise<{
+  provider: Eip1193Provider;
+  address: string;
+  chainId: string;
+}> {
+  if (!projectId) throw new Error('Wallet connections are not configured yet. Please try again later.');
+  const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
+  const walletConnect = await EthereumProvider.init({
+    projectId,
+    chains: [56],
+    optionalChains: [56],
+    showQrModal: true,
+    methods: ['eth_sendTransaction', 'personal_sign', 'eth_sign', 'eth_signTypedData', 'eth_signTypedData_v4'],
+    events: ['chainChanged', 'accountsChanged'],
+    metadata: {
+      name: 'Skilvra',
+      description: 'Skilvra marketplace',
+      url: typeof window !== 'undefined' ? window.location.origin : 'https://skilvra.vercel.app',
+      icons: [],
+    },
+  });
+  await walletConnect.connect();
+  const provider = walletConnect as unknown as Eip1193Provider;
+  const connected = await connectEvmWallet(provider);
+  return { provider, address: connected.address, chainId: connected.chainId };
+}
