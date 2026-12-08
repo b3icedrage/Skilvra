@@ -62,13 +62,14 @@ contract SkilvraBep20PaymentsMainnet {
         emit SellerFeeUpdated(seller, feeBps);
     }
 
-    function payAfterApproval(bytes32 workId, address seller, uint256 grossAmount)
+    function payAfterApproval(bytes32 workId, address seller, uint256 grossAmount, uint256 validUntil)
         external nonReentrant
     {
         require(workId != bytes32(0), "INVALID_WORK_ID");
         require(!paidWorkIds[workId], "ALREADY_PAID");
         require(seller != address(0) && seller != msg.sender, "INVALID_SELLER");
         require(grossAmount > 0, "INVALID_AMOUNT");
+        require(block.timestamp <= validUntil, "PAYMENT_INTENT_EXPIRED");
 
         uint16 feeBps = getSellerFeeBps(seller);
         uint256 fee = (grossAmount * feeBps) / BPS_DENOMINATOR;
