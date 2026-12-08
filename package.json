@@ -16,7 +16,8 @@
     "escrow:deploy:base-sepolia": "hardhat run scripts/deploy-base-sepolia.mjs --network baseSepolia",
     "bsc:compile": "hardhat compile",
     "bsc:test": "hardhat test --grep SkilvraBep20Payments",
-    "bsc:deploy:testnet": "hardhat run scripts/deploy-bsc-testnet.mjs --network bscTestnet"
+    "bsc:deploy:testnet": "hardhat run scripts/deploy-bsc-testnet.mjs --network bscTestnet",
+    "bsc:deploy:mainnet": "hardhat run scripts/deploy-bsc-mainnet.mjs --network bscMainnet"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
