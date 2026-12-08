@@ -108,20 +108,20 @@ function MarketplaceApp() {
   useEffect(() => {
     if (selectedProvider) {
       applyPageSeo({
-        title: `${selectedProvider.headline} | ${selectedProvider.fullName} | Oryveka`,
+        title: `${selectedProvider.headline} | ${selectedProvider.fullName} | Skilvra`,
         description: selectedProvider.bio.slice(0, 160),
       });
       return;
     }
     if (activeTab === 'home' || activeTab === 'directory' || activeTab === 'onlineServices' || activeTab === 'localServices') {
       applyPageSeo({
-        title: activeTab === 'home' ? 'Reviews | Oryveka' : activeTab === 'onlineServices' ? 'Find Online Services | Oryveka' : activeTab === 'localServices' ? 'Find Local Services | Oryveka' : 'Explore Services | Oryveka',
-        description: activeTab === 'home' ? 'Read customer reviews and discover trusted professionals on Oryveka.' : activeTab === 'onlineServices' ? 'Hire skilled professionals for online services worldwide on Oryveka.' : activeTab === 'localServices' ? 'Find trusted local and in-person professionals on Oryveka.' : 'Explore trusted professionals for online and local services on Oryveka.',
+        title: activeTab === 'home' ? 'Reviews | Skilvra' : activeTab === 'onlineServices' ? 'Find Online Services | Skilvra' : activeTab === 'localServices' ? 'Find Local Services | Skilvra' : 'Explore Services | Skilvra',
+        description: activeTab === 'home' ? 'Read customer reviews and discover trusted professionals on Skilvra.' : activeTab === 'onlineServices' ? 'Hire skilled professionals for online services worldwide on Skilvra.' : activeTab === 'localServices' ? 'Find trusted local and in-person professionals on Skilvra.' : 'Explore trusted professionals for online and local services on Skilvra.',
       });
     } else {
       applyPageSeo({
-        title: `${activeTab[0].toUpperCase()}${activeTab.slice(1)} | Oryveka`,
-        description: 'Manage your Oryveka marketplace account and services.',
+        title: `${activeTab[0].toUpperCase()}${activeTab.slice(1)} | Skilvra`,
+        description: 'Manage your Skilvra marketplace account and services.',
       });
     }
   }, [activeTab, selectedProvider]);
@@ -185,7 +185,7 @@ function MarketplaceApp() {
             setActiveTab('home');
           } else {
             const data = snap.data() as { onboardingCompleted?: boolean; role?: string; isAdmin?: boolean };
-            // Oryveka is an all-professional marketplace: migrate every existing
+            // Skilvra is an all-professional marketplace: migrate every existing
             // account to the seller role when it next signs in. Admin status stays separate.
             if (data.role !== 'seller') {
               await updateDoc(userRef, {
@@ -261,7 +261,7 @@ function MarketplaceApp() {
         if (!comment || rating < 1 || rating > 5) return;
         items.push({
           id: reviewDoc.id,
-          reviewerName: String(d.reviewerName ?? d.clientName ?? 'Oryveka customer'),
+          reviewerName: String(d.reviewerName ?? d.clientName ?? 'Skilvra customer'),
           providerName: String(d.providerName ?? d.sellerName ?? 'Service provider'),
           providerHeadline: String(d.providerHeadline ?? d.serviceName ?? ''),
           rating,
@@ -557,7 +557,7 @@ function MarketplaceApp() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-          // All Oryveka accounts are seller-enabled; keep the role synchronized.
+          // All Skilvra accounts are seller-enabled; keep the role synchronized.
           await updateDoc(doc(db, 'users', firebaseUser.uid), {
             role: 'seller',
             updatedAt: serverTimestamp(),
@@ -578,7 +578,7 @@ function MarketplaceApp() {
             isActive: true,
             updatedAt: serverTimestamp(),
           });
-          // All Oryveka accounts are seller-enabled; keep the role synchronized.
+          // All Skilvra accounts are seller-enabled; keep the role synchronized.
           await updateDoc(doc(db, 'users', firebaseUser.uid), {
             role: 'seller',
             updatedAt: serverTimestamp(),
@@ -883,7 +883,7 @@ function MarketplaceApp() {
   };
 
   if (!authReady) {
-    return <div className="min-h-screen flex items-center justify-center bg-guild-950 text-guild-100">Loading Oryveka…</div>;
+    return <div className="min-h-screen flex items-center justify-center bg-guild-950 text-guild-100">Loading Skilvra…</div>;
   }
 
   if (!firebaseUser) {
@@ -1004,7 +1004,7 @@ function MarketplaceApp() {
 
       <footer className="w-full min-w-0 border-t border-guild-800 bg-guild-950">
         <div className="mx-auto flex max-w-[1240px] flex-col items-center justify-between gap-4 px-6 py-6 text-xs text-guild-500 sm:flex-row">
-          <span>Oryveka · Online &amp; Physical Service Marketplace</span>
+          <span>Skilvra · Online &amp; Physical Service Marketplace</span>
           <div className="flex items-center gap-6">
             <button
               type="button"
