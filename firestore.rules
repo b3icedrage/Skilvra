@@ -47,6 +47,20 @@ service cloud.firestore {
       return isVerifiedUser();
     }
 
+    function hasAccountRole(role) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
+    }
+
+    function isBuyerAccount() {
+      return isVerifiedUser() && hasAccountRole('buyer');
+    }
+
+    function isSellerAccount() {
+      return isVerifiedUser() && hasAccountRole('seller');
+    }
+
     function isAdmin() {
       return isVerifiedUser() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
@@ -310,6 +324,49 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Buyer-published work requests. Signed-in verified members can browse the
+    // open board; only the buyer account that owns a request can close it.
+    match /buyerRequests/{requestId} {
+      allow get, list: if isVerifiedUser();
+      allow create: if isBuyerAccount()
+        && incoming().keys().hasAll(['buyerId', 'buyerName', 'title', 'description', 'category', 'serviceMode', 'status', 'createdAt'])
+        && incoming().keys().hasOnly(['buyerId', 'buyerName', 'title', 'description', 'category', 'serviceMode', 'budgetCents', 'status', 'createdAt'])
+        && incoming().buyerId == request.auth.uid
+        && incoming().buyerName is string && incoming().buyerName.size() >= 2 && incoming().buyerName.size() <= 80
+        && incoming().title is string && incoming().title.size() >= 5 && incoming().title.size() <= 100
+        && incoming().description is string && incoming().description.size() >= 20 && incoming().description.size() <= 1500
+        && incoming().category in ['Engineering & Web', 'Design & Brand', 'Home & Trades', 'Coaching & Wellness', 'Photography & Media', 'Operations & Finance', 'Other']
+        && incoming().serviceMode in ['online', 'physical', 'both']
+        && (!incoming().keys().hasAny(['budgetCents']) || (incoming().budgetCents is int && incoming().budgetCents > 0))
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+      allow update: if isBuyerAccount()
+        && resource.data.buyerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['open', 'closed'];
+      allow delete: if false;
+    }
+
+    // Offers are visible only to the requesting buyer and the seller who sent them.
+    match /buyerRequestOffers/{offerId} {
+      allow get, list: if isVerifiedUser()
+        && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow create: if isSellerAccount()
+        && incoming().keys().hasAll(['requestId', 'buyerId', 'sellerId', 'sellerName', 'message', 'createdAt'])
+        && incoming().keys().hasOnly(['requestId', 'buyerId', 'sellerId', 'sellerName', 'message', 'priceCents', 'createdAt'])
+        && incoming().requestId is string
+        && exists(/databases/$(database)/documents/buyerRequests/$(incoming().requestId))
+        && get(/databases/$(database)/documents/buyerRequests/$(incoming().requestId)).data.status == 'open'
+        && get(/databases/$(database)/documents/buyerRequests/$(incoming().requestId)).data.buyerId == incoming().buyerId
+        && incoming().sellerId == request.auth.uid
+        && incoming().buyerId != request.auth.uid
+        && incoming().sellerName is string && incoming().sellerName.size() >= 2 && incoming().sellerName.size() <= 80
+        && incoming().message is string && incoming().message.size() >= 10 && incoming().message.size() <= 800
+        && (!incoming().keys().hasAny(['priceCents']) || (incoming().priceCents is int && incoming().priceCents > 0))
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
 
     match /notifications/{notificationId} {
