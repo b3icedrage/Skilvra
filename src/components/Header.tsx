@@ -1,8 +1,8 @@
 import React from 'react';
-import { Bell, CalendarDays, Compass, CreditCard, Home, Sparkles, ShieldCheck } from 'lucide-react';
+import { Bell, CalendarDays, Compass, CreditCard, Home, Sparkles, ShieldCheck, BriefcaseBusiness } from 'lucide-react';
 import { MobileHeader } from './MobileHeader';
 
-export type ActiveTab = 'home' | 'directory' | 'onlineServices' | 'localServices' | 'bookings' | 'notifications' | 'payouts' | 'profile' | 'subscriptions' | 'legal' | 'admin';
+export type ActiveTab = 'home' | 'directory' | 'onlineServices' | 'localServices' | 'bookings' | 'notifications' | 'payouts' | 'profile' | 'subscriptions' | 'requests' | 'legal' | 'admin';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -25,6 +25,7 @@ export function Header({ activeTab, onNavigate, isSignedIn, hasProfile, isSeller
     { id: 'directory' as ActiveTab, label: 'Explore', Icon: Compass },
     { id: 'bookings' as ActiveTab, label: 'Bookings', Icon: CalendarDays },
     { id: 'subscriptions' as ActiveTab, label: 'Plans', Icon: CreditCard },
+    { id: 'requests' as ActiveTab, label: 'Requests', Icon: BriefcaseBusiness },
     ...(isAdmin ? [{ id: 'admin' as ActiveTab, label: 'Admin', Icon: ShieldCheck }] : []),
   ];
 
