@@ -1,0 +1,106 @@
+/**
+ * Wallet-agnostic EVM connection helper for Skilvra.
+ * Supports injected EIP-1193 wallets and EIP-6963 discovery
+ * (MetaMask, Binance Web3 Wallet, Trust Wallet and compatible providers).
+ * This does not connect to non-EVM chains or use WalletConnect.
+ */
+
+export interface Eip1193Provider {
+  request(args: { method: string; params?: unknown[] | object }): Promise<unknown>;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
+  providers?: Eip1193Provider[];
+  isMetaMask?: boolean;
+  isTrust?: boolean;
+  isBinance?: boolean;
+  [key: string]: unknown;
+}
+
+export interface WalletInfo {
+  uuid: string;
+  name: string;
+  rdns: string;
+  icon?: string;
+  provider: Eip1193Provider;
+}
+
+declare global {
+  interface Window {
+    ethereum?: Eip1193Provider;
+  }
+}
+
+const BSC_CHAIN_ID = '0x38';
+const BSC_CHAIN = {
+  chainId: BSC_CHAIN_ID,
+  chainName: 'BNB Smart Chain',
+  nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+  rpcUrls: ['https://bsc-dataseed.bnbchain.org'],
+  blockExplorerUrls: ['https://bscscan.com'],
+};
+
+export async function discoverEvmWallets(timeoutMs = 350): Promise<WalletInfo[]> {
+  if (typeof window === 'undefined') return [];
+  const found = new Map<string, WalletInfo>();
+  const onAnnounce = (event: Event) => {
+    const detail = (event as CustomEvent).detail as {
+      info?: { uuid?: string; name?: string; rdns?: string; icon?: string };
+      provider?: Eip1193Provider;
+    } | undefined;
+    if (!detail?.provider || !detail.info?.uuid) return;
+    found.set(detail.info.uuid, {
+      uuid: detail.info.uuid,
+      name: detail.info.name || 'EVM Wallet',
+      rdns: detail.info.rdns || '',
+      icon: detail.info.icon,
+      provider: detail.provider,
+    });
+  };
+
+  window.addEventListener('eip6963:announceProvider', onAnnounce);
+  window.dispatchEvent(new Event('eip6963:requestProvider'));
+  await new Promise((resolve) => window.setTimeout(resolve, timeoutMs));
+  window.removeEventListener('eip6963:announceProvider', onAnnounce);
+
+  const injected = window.ethereum;
+  const providers = injected?.providers?.length ? injected.providers : injected ? [injected] : [];
+  providers.forEach((provider, index) => {
+    const name = provider.isBinance ? 'Binance Web3 Wallet'
+      : provider.isTrust ? 'Trust Wallet'
+      : provider.isMetaMask ? 'MetaMask'
+      : 'Browser Wallet';
+    const key = `injected-${index}-${name}`;
+    if (![...found.values()].some((wallet) => wallet.provider === provider)) {
+      found.set(key, { uuid: key, name, rdns: '', provider });
+    }
+  });
+  return [...found.values()];
+}
+
+export async function connectEvmWallet(provider: Eip1193Provider): Promise<{ address: string; chainId: string }> {
+  const accounts = await provider.request({ method: 'eth_requestAccounts' }) as string[];
+  const address = accounts?.[0];
+  if (!address || !/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    throw new Error('The wallet did not return a valid account address.');
+  }
+
+  let chainId = String(await provider.request({ method: 'eth_chainId' })).toLowerCase();
+  if (chainId !== BSC_CHAIN_ID) {
+    try {
+      await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: BSC_CHAIN_ID }] });
+    } catch (error) {
+      const code = (error as { code?: number })?.code;
+      if (code !== 4902) throw new Error('Please switch your wallet to BNB Smart Chain and try again.');
+      await provider.request({ method: 'wallet_addEthereumChain', params: [BSC_CHAIN] });
+    }
+    chainId = String(await provider.request({ method: 'eth_chainId' })).toLowerCase();
+  }
+  if (chainId !== BSC_CHAIN_ID) throw new Error('Wallet is not connected to BNB Smart Chain.');
+  return { address, chainId };
+}
+
+export function shortenWalletAddress(address: string): string {
+  return /^0x[a-fA-F0-9]{40}$/.test(address)
+    ? `${address.slice(0, 6)}…${address.slice(-4)}`
+    : '';
+}
