@@ -4,6 +4,9 @@ type Handler = (req: any, res: any) => any;
 type RouteLoader = () => Promise<{ default: Handler }>;
 
 const routes: Record<string, RouteLoader> = {
+  'crypto/seller-wallet': () => import('../server/routes/crypto-seller-wallet.js'),
+  'crypto/booking-payment-intent': () => import('../server/routes/crypto-booking-payment-intent.js'),
+  'crypto/verify-booking-payment': () => import('../server/routes/crypto-verify-booking-payment.js'),
   'bookings/confirm-deliverable-access': () => import('../server/routes/confirm-deliverable-access.js'),
   'bookings/download-deliverable': () => import('../server/routes/download-deliverable.js'),
   'bookings/prepare-upload': () => import('../server/routes/prepare-upload.js'),
