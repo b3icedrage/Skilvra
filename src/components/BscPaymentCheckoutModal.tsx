@@ -9,7 +9,7 @@ const TOKEN_ABI = [
   'function approve(address spender,uint256 amount) returns (bool)',
   'function balanceOf(address owner) view returns (uint256)',
 ];
-const PAYMENT_ABI = ['function payAfterApproval(bytes32 workId,address seller,uint256 grossAmount)'];
+const PAYMENT_ABI = ['function payAfterApproval(bytes32 workId,address seller,uint256 grossAmount,uint256 validUntil)'];
 
 type Intent = {
   workId: string; buyerWallet: string; sellerWallet: string; grossAmount: string;
@@ -108,7 +108,7 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
         await approval.wait();
       }
       const payment = new Contract(quote.contractAddress, PAYMENT_ABI, signer);
-      const transaction = await payment.payAfterApproval(quote.workId, quote.sellerWallet, quote.grossAmount);
+      const transaction = await payment.payAfterApproval(quote.workId, quote.sellerWallet, quote.grossAmount, Math.floor(new Date(quote.expiresAt).getTime() / 1000));
       setTxHash(transaction.hash);
       await transaction.wait();
       await verify(transaction.hash);
