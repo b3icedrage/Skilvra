@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // This default database stores server-managed authorization mirrors for Firebase Storage.
+    // All client access is denied; only the trusted Firebase Admin SDK may write these records.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

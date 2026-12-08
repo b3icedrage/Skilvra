@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function booking(bookingId) {
+      return firestore.get(/databases/(default)/documents/storageBookings/$(bookingId)).data;
+    }
+    function deliverable(bookingId, fileId) {
+      return firestore.exists(/databases/(default)/documents/storageBookings/$(bookingId)/deliverables/$(fileId))
+        && firestore.get(/databases/(default)/documents/storageBookings/$(bookingId)/deliverables/$(fileId)).data.expiresAt > request.time;
+    }
+
+    match /bookings/{bookingId}/{fileId}/{fileName} {
+      allow create: if signedIn()
+        && booking(bookingId).providerOwnerId == request.auth.uid
+        && booking(bookingId).status == 'confirmed'
+        && request.resource.size <= 100 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf|application/zip|application/vnd.openxmlformats-officedocument.*|application/octet-stream|image/.*|text/.*');
+      allow get, list: if signedIn()
+        && deliverable(bookingId, fileId)
+        && (
+          booking(bookingId).providerOwnerId == request.auth.uid
+          || (booking(bookingId).clientId == request.auth.uid && booking(bookingId).paymentStatus == 'paid')
+        );
+      allow update, delete: if false;
+    }
+  }
+}

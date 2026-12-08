@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --guild-bg: #0B0F19;
+  --guild-surface: #151C2C;
+  --guild-surface-raised: #1C263A;
+  --guild-card: #151C2C;
+  --guild-card-hover: #1B2540;
+  --guild-border: rgb(255 255 255 / 10%);
+  --guild-border-strong: rgb(255 255 255 / 18%);
+  --guild-text: #F8FAFC;
+  --guild-muted: #94A3B8;
+  --guild-indigo: #4F46E5;
+  --guild-violet: #8B5CF6;
+  --guild-pink: #EC4899;
+  --guild-brand-gradient: linear-gradient(110deg, #4F46E5 0%, #8B5CF6 52%, #EC4899 100%);
+  --guild-brand-gradient-soft: linear-gradient(135deg, rgb(79 70 229 / 20%), rgb(236 72 153 / 12%));
+  --guild-emerald: #10B981;
+  --guild-emerald-bright: #34D399;
+  --guild-emerald-border: rgb(16 185 129 / 30%);
+  --guild-gold: #FBBF24;
+  --guild-trust-start: #171D3B;
+  --guild-trust-end: #24172F;
+  --guild-trust-gradient: linear-gradient(145deg, #171D3B 0%, #24172F 100%);
+  --guild-focus: #818CF8;
+}
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-guild-950: #0B0F19;
+  --color-guild-900: #151C2C;
+  --color-guild-850: #1B2540;
+  --color-guild-800: #1C263A;
+  --color-guild-700: #334155;
+  --color-guild-600: #475569;
+  --color-guild-500: #64748B;
+  --color-guild-400: #94A3B8;
+  --color-guild-100: #F1F5F9;
+  --color-guild-indigo: #4F46E5;
+  --color-guild-violet: #8B5CF6;
+  --color-guild-pink: #EC4899;
+  --color-emerald-400: #34D399;
+  --color-emerald-500: #10B981;
+  --color-gold-400: #FBBF24;
+}
+
+@layer base {
+  html { font-family: var(--font-sans); scroll-behavior: smooth; background: var(--guild-bg); }
+  body { min-width: 320px; margin: 0; background: var(--guild-bg); color: var(--guild-text); }
+  h1, h2, h3, h4 { font-family: var(--font-display); }
+  button, input, select, textarea { font: inherit; }
+  :focus-visible { outline: 2px solid var(--guild-focus); outline-offset: 3px; }
+  ::selection { background: rgb(99 102 241 / 32%); color: #F8FAFC; }
+}
+
+/* Brand gradients and reusable surfaces */
+.guild-gradient { background: var(--guild-brand-gradient); }
+.guild-gradient-text {
+  background: var(--guild-brand-gradient);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+.guild-gradient-glow { box-shadow: 0 8px 28px rgb(99 102 241 / 22%), 0 3px 14px rgb(236 72 153 / 12%); }
+.guild-gradient-border {
+  border: 1px solid transparent;
+  background: linear-gradient(var(--guild-surface), var(--guild-surface)) padding-box, var(--guild-brand-gradient) border-box;
+}
+.oryveka-hero { background: linear-gradient(115deg, #171D3B 0%, #31205A 52%, #4A1D48 100%); }
+.oryveka-trust-card { background: var(--guild-trust-gradient); border: 1px solid rgb(139 92 246 / 25%); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Mobile marketplace utilities */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+
+/* Responsive viewport and overflow safeguards for every route */
+@layer base {
+  html, body, #root {
+    width: 100%;
+    min-height: 100%;
+  }
+  html {
+    min-width: 320px;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-width: 320px;
+    max-width: 100%;
+    overflow-x: clip;
+    overflow-wrap: anywhere;
+  }
+  #root {
+    min-width: 0;
+    overflow-x: clip;
+  }
+  img, video, canvas, svg {
+    max-width: 100%;
+  }
+  input, select, textarea, button {
+    max-width: 100%;
+  }
+  pre, code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  table {
+    max-width: 100%;
+  }
+}
+
+/* Small-screen layout: keep content inside the viewport without shrinking text. */
+@media (max-width: 640px) {
+  body {
+    font-size: 15px;
+  }
+  #root main {
+    min-width: 0;
+    width: 100%;
+  }
+  #root main > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  #root footer {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  input, select, textarea {
+    min-width: 0;
+  }
+}
+
+/* Respect notches and home indicators on modern phones. */
+@supports (padding: max(0px)) {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}

@@ -1,0 +1,34 @@
+name: Base Sepolia escrow checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "contracts/**"
+      - "contract-tests/**"
+      - "hardhat.config.cjs"
+      - "scripts/deploy-base-sepolia.mjs"
+      - "package.json"
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "contract-tests/**"
+      - "hardhat.config.cjs"
+      - "scripts/deploy-base-sepolia.mjs"
+      - "package.json"
+  workflow_dispatch:
+
+jobs:
+  escrow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install
+      - run: bun run escrow:compile
+      - run: bun run escrow:test

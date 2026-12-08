@@ -1,0 +1,413 @@
+rules_version = '2';
+// Buyer and seller registration roles are supported.
+// Rules are deployed to the Getrich1 Firebase project by GitHub Actions.
+// Role selection is stored on each user's account.
+// Firebase rules deployment targets Firestore only.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Public, read-only customer reviews displayed in the home feed.
+    // Review creation remains server-controlled; clients cannot forge ratings or testimonials.
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isSeller() {
+      return isVerifiedUser();
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'kipkiruibrian102198@gmail.com'
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'onboardingCompleted', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'onboardingCompleted', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.onboardingCompleted is bool
+        && data.role is string && data.role in ['member', 'buyer', 'seller']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProvider(data) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'fullName', 'headline', 'bio', 'category',
+        'serviceMode', 'location', 'hourlyRate', 'skills', 'availability',
+        'whopPlanTier', 'completedBookings', 'rating', 'isActive', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'fullName', 'headline', 'bio', 'category',
+        'serviceMode', 'location', 'hourlyRate', 'skills', 'availability',
+        'avatarUrl', 'locationLat', 'locationLng', 'ratingCount', 'whopPlanTier', 'completedBookings', 'rating', 'isActive', 'createdAt', 'updatedAt',
+        'whopConnectedAccountId', 'whopKycStatus', 'whopPayoutReady', 'isVerified', 'averageResponseHours'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.ownerId)
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+      && data.headline is string && data.headline.size() >= 5 && data.headline.size() <= 140
+      && data.bio is string && data.bio.size() >= 10 && data.bio.size() <= 1200
+      && data.category in [
+        'Engineering & Web',
+        'Design & Brand',
+        'Home & Trades',
+        'Coaching & Wellness',
+        'Photography & Media',
+        'Operations & Finance'
+      ]
+      && data.serviceMode in ['online', 'physical', 'both']
+      && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+      && data.hourlyRate is number && data.hourlyRate >= 15 && data.hourlyRate <= 2500
+      && data.skills is list && data.skills.size() >= 1 && data.skills.size() <= 12 && data.skills[0] is string
+      && data.availability is string && data.availability.size() >= 2 && data.availability.size() <= 120
+      && (!data.keys().hasAny(['avatarUrl']) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+      && (!data.keys().hasAny(['locationLat']) || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90))
+      && (!data.keys().hasAny(['locationLng']) || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180))
+      && (!data.keys().hasAny(['ratingCount']) || (data.ratingCount is number && data.ratingCount >= 0))
+      && (!data.keys().hasAny(['isVerified']) || data.isVerified is bool)
+      && (!data.keys().hasAny(['averageResponseHours']) || (data.averageResponseHours is number && data.averageResponseHours >= 0 && data.averageResponseHours <= 8760))
+      && data.whopPlanTier in ['starter', 'pro', 'studio']
+      && data.completedBookings is number && data.completedBookings >= 0
+      && data.rating is number && data.rating >= 0 && data.rating <= 5
+      && data.isActive is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp
+      && (!data.keys().hasAny(['whopConnectedAccountId']) || (data.whopConnectedAccountId is string && data.whopConnectedAccountId.size() <= 128))
+      && (!data.keys().hasAny(['whopKycStatus']) || (data.whopKycStatus is string && data.whopKycStatus.size() <= 40))
+      && (!data.keys().hasAny(['whopPayoutReady']) || data.whopPayoutReady is bool);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+        'id', 'clientId', 'clientName', 'providerId', 'providerOwnerId', 'providerName',
+        'serviceMode', 'scheduledDate', 'timeSlot', 'durationHours', 'taskSummary',
+        'locationDetail', 'subtotalCents', 'platformFeeCents', 'totalCents',
+        'whopCheckoutId', 'paymentStatus', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'clientId', 'clientName', 'providerId', 'providerOwnerId', 'providerName',
+        'serviceMode', 'scheduledDate', 'timeSlot', 'durationHours', 'taskSummary',
+        'locationDetail', 'subtotalCents', 'platformFeeCents', 'totalCents',
+        'whopCheckoutId', 'paymentStatus', 'status', 'createdAt', 'updatedAt', 'clientEmail',
+        'deliverablesExpireAt', 'payoutStatus', 'whopPaymentId', 'whopCheckoutUrl', 'payoutTransferId'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.clientId)
+      && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80
+      && (!data.keys().hasAny(['clientEmail']) || (data.clientEmail is string && data.clientEmail.size() <= 254))
+      && isValidId(data.providerId)
+      && isValidId(data.providerOwnerId)
+      && data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 80
+      && data.serviceMode in ['online', 'physical']
+      && data.scheduledDate is string && data.scheduledDate.size() >= 8 && data.scheduledDate.size() <= 20
+      && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 32
+      && data.durationHours is number && data.durationHours >= 1 && data.durationHours <= 24
+      && data.taskSummary is string && data.taskSummary.size() >= 5 && data.taskSummary.size() <= 600
+      && data.locationDetail is string && data.locationDetail.size() <= 200
+      && data.subtotalCents is number && data.subtotalCents >= 100
+      && data.platformFeeCents is number && data.platformFeeCents >= 0
+      && data.totalCents is number && data.totalCents >= 100
+      && data.whopCheckoutId is string && data.whopCheckoutId.size() >= 3 && data.whopCheckoutId.size() <= 128
+      && data.paymentStatus in ['pending', 'paid', 'refunded']
+      && data.status in ['pending', 'confirmed', 'delivered', 'completed', 'cancelled']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp
+      && (!data.keys().hasAny(['deliverablesExpireAt']) || data.deliverablesExpireAt is timestamp)
+      && (!data.keys().hasAny(['payoutStatus']) || data.payoutStatus in ['not_ready', 'pending', 'processing', 'paid', 'failed'])
+      && (!data.keys().hasAny(['whopPaymentId']) || (data.whopPaymentId is string && data.whopPaymentId.size() <= 128))
+      && (!data.keys().hasAny(['whopCheckoutUrl']) || (data.whopCheckoutUrl is string && data.whopCheckoutUrl.size() <= 1000))
+      && (!data.keys().hasAny(['payoutTransferId']) || (data.payoutTransferId is string && data.payoutTransferId.size() <= 128));
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll([
+        'userId', 'planId', 'whopMembershipId', 'status',
+        'monthlyPriceCents', 'currentPeriodEnd', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'planId', 'whopMembershipId', 'whopCheckoutId', 'status',
+        'monthlyPriceCents', 'currentPeriodEnd', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.userId) && data.userId == request.auth.uid
+      && data.planId in ['starter', 'pro', 'studio']
+      && data.whopMembershipId is string && data.whopMembershipId.size() >= 1 && data.whopMembershipId.size() <= 128
+      && (!data.keys().hasAny(['whopCheckoutId']) || (data.whopCheckoutId is string && data.whopCheckoutId.size() <= 128))
+      && data.status in ['active', 'paused', 'cancelled']
+      && data.monthlyPriceCents is number && data.monthlyPriceCents >= 0
+      && data.currentPeriodEnd is string && data.currentPeriodEnd.size() <= 64
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().role in ['buyer', 'seller']
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+          ) ||
+          (
+            isOwner(userId)
+            && isValidUser(incoming())
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'onboardingCompleted', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /providers/{providerId} {
+      // Owners must be able to read their own provider path even before the document exists.
+      // This allows the app's getDoc() existence check to succeed before first publication.
+      allow get: if isValidId(providerId) && (
+        isOwner(providerId) ||
+        (exists(/databases/$(database)/documents/providers/$(providerId)) && (existing().isActive == true || existing().ownerId == request.auth.uid)) ||
+        isAdmin()
+      );
+      allow list: if isAdmin() || resource.data.isActive == true || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(providerId)
+        && isSeller()
+        && isValidProvider(incoming())
+        && providerId == request.auth.uid
+        && incoming().id == providerId
+        && incoming().ownerId == request.auth.uid
+        && incoming().whopPlanTier == 'starter'
+        && incoming().completedBookings == 0
+        && incoming().rating == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(providerId)
+        && isSignedIn()
+        && isValidProvider(incoming())
+        && (
+          isAdmin() ||
+          (
+            isSeller()
+            && existing().ownerId == request.auth.uid
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().completedBookings == existing().completedBookings
+            && incoming().rating == existing().rating
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'headline', 'bio', 'category', 'serviceMode',
+              'location', 'hourlyRate', 'skills', 'availability',
+              'avatarUrl', 'isActive', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(providerId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId)
+        && isSignedIn()
+        && (existing().clientId == request.auth.uid || existing().providerOwnerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (isAdmin() || resource.data.clientId == request.auth.uid || resource.data.providerOwnerId == request.auth.uid);
+      allow create: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().id == bookingId
+        && incoming().clientId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/providers/$(incoming().providerId))
+        && get(/databases/$(database)/documents/providers/$(incoming().providerId)).data.ownerId == incoming().providerOwnerId;
+      allow update: if isValidId(bookingId)
+        && isVerifiedUser()
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'pending'
+            && existing().clientId == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            existing().status == 'pending'
+            && existing().providerOwnerId == request.auth.uid
+            && incoming().status in ['confirmed', 'cancelled']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            existing().status == 'confirmed'
+            && existing().providerOwnerId == request.auth.uid
+            && incoming().status == 'delivered'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliverablesExpireAt', 'updatedAt'])
+            && incoming().deliverablesExpireAt is timestamp
+            && incoming().deliverablesExpireAt > request.time
+            && incoming().deliverablesExpireAt <= request.time + duration.value(21, 'd')
+            && incoming().updatedAt == request.time
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get, list: if isSignedIn() && resource.data.recipientId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && incoming().keys().hasAll(['id', 'recipientId', 'bookingId', 'type', 'title', 'message', 'read', 'createdAt'])
+        && incoming().keys().hasOnly(['id', 'recipientId', 'bookingId', 'type', 'title', 'message', 'read', 'createdAt'])
+        && incoming().recipientId is string
+        && incoming().bookingId is string
+        && incoming().type in ['booking_request', 'booking_accepted', 'work_delivered', 'payment_received', 'payout_sent', 'message']
+        && incoming().title is string && incoming().title.size() <= 100
+        && incoming().message is string && incoming().message.size() <= 300
+        && incoming().read == false
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && (
+          (incoming().type == 'booking_request'
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId == request.auth.uid
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerOwnerId == incoming().recipientId)
+          ||
+          (incoming().type in ['booking_accepted', 'work_delivered']
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerOwnerId == request.auth.uid
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId == incoming().recipientId)
+          ||
+          (incoming().type == 'message'
+            && (get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId == request.auth.uid
+              || get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerOwnerId == request.auth.uid)
+            && incoming().recipientId != request.auth.uid
+            && (incoming().recipientId == get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId
+              || incoming().recipientId == get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerOwnerId))
+        );
+      allow update: if isVerifiedUser()
+        && resource.data.recipientId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if false;
+    }
+
+    // Booking-linked private messages: only the buyer and assigned provider can read or send.
+    match /conversations/{bookingId}/messages/{messageId} {
+      function bookingRecord() {
+        return get(/databases/$(database)/documents/bookings/$(bookingId)).data;
+      }
+      function isBookingParticipant() {
+        return isVerifiedUser()
+          && exists(/databases/$(database)/documents/bookings/$(bookingId))
+          && (bookingRecord().clientId == request.auth.uid || bookingRecord().providerOwnerId == request.auth.uid);
+      }
+      allow get, list: if isBookingParticipant();
+      allow create: if isBookingParticipant()
+        && incoming().keys().hasAll(['senderId', 'senderName', 'text', 'createdAt'])
+        && incoming().keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
+        && incoming().senderId == request.auth.uid
+        && incoming().senderName is string && incoming().senderName.size() <= 80
+        && incoming().text is string && incoming().text.size() >= 1 && incoming().text.size() <= 2000
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /bookings/{bookingId}/deliverables/{fileId} {
+      function bookingData() {
+        return get(/databases/$(database)/documents/bookings/$(bookingId)).data;
+      }
+      // Participants may always read delivery metadata. File access itself is
+      // separately enforced by Storage rules, including payment and expiry checks.
+      // Keeping expiry out of this query rule prevents one legacy/malformed metadata
+      // record from denying the entire deliverables list.
+      allow get, list: if isSignedIn()
+        && (bookingData().clientId == request.auth.uid || bookingData().providerOwnerId == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && bookingData().providerOwnerId == request.auth.uid
+        && bookingData().status == 'confirmed'
+        && incoming().keys().hasAll(['fileName', 'storagePath', 'contentType', 'size', 'uploadedAt', 'expiresAt'])
+        && incoming().keys().hasOnly(['fileName', 'storagePath', 'contentType', 'size', 'uploadedAt', 'expiresAt'])
+        && incoming().fileName is string && incoming().fileName.size() <= 180
+        && incoming().storagePath is string
+        && incoming().storagePath.matches('^bookings/' + bookingId + '/' + fileId + '/[^/]+$')
+        && incoming().contentType is string
+        && incoming().size is int && incoming().size > 0 && incoming().size <= 104857600
+        && incoming().uploadedAt == request.time
+        && incoming().expiresAt is timestamp
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(21, 'd');
+      allow update, delete: if false;
+    }
+
+    // Subscription entitlements are written only by trusted server code after
+    // Whop payment verification. Clients may read their own subscription only.
+    match /subscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Pending checkout records contain server-verified pricing and ownership.
+    // They are never readable or writable by clients.
+    match /subscriptionCheckouts/{checkoutId} {
+      allow read, write: if false;
+    }
+  }
+}

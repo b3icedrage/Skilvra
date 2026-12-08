@@ -1,0 +1,293 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'onboardingCompleted', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'onboardingCompleted', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.onboardingCompleted is bool
+        && data.role is string && data.role == 'member'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProvider(data) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'fullName', 'headline', 'bio', 'category',
+        'serviceMode', 'location', 'hourlyRate', 'skills', 'availability',
+        'whopPlanTier', 'completedBookings', 'rating', 'isActive', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'fullName', 'headline', 'bio', 'category',
+        'serviceMode', 'location', 'hourlyRate', 'skills', 'availability',
+        'avatarUrl', 'whopPlanTier', 'completedBookings', 'rating', 'isActive', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.ownerId)
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+      && data.headline is string && data.headline.size() >= 5 && data.headline.size() <= 140
+      && data.bio is string && data.bio.size() >= 10 && data.bio.size() <= 1200
+      && data.category in [
+        'Engineering & Web',
+        'Design & Brand',
+        'Home & Trades',
+        'Coaching & Wellness',
+        'Photography & Media',
+        'Operations & Finance'
+      ]
+      && data.serviceMode in ['online', 'physical', 'both']
+      && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+      && data.hourlyRate is number && data.hourlyRate >= 15 && data.hourlyRate <= 2500
+      && data.skills is list && data.skills.size() >= 1 && data.skills.size() <= 12 && data.skills[0] is string
+      && data.availability is string && data.availability.size() >= 2 && data.availability.size() <= 120
+      && (!data.keys().hasAny(['avatarUrl']) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+      && data.whopPlanTier in ['starter', 'pro', 'studio']
+      && data.completedBookings is number && data.completedBookings >= 0
+      && data.rating is number && data.rating >= 0 && data.rating <= 5
+      && data.isActive is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+        'id', 'clientId', 'clientName', 'providerId', 'providerOwnerId', 'providerName',
+        'serviceMode', 'scheduledDate', 'timeSlot', 'durationHours', 'taskSummary',
+        'locationDetail', 'subtotalCents', 'platformFeeCents', 'totalCents',
+        'whopCheckoutId', 'paymentStatus', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'clientId', 'clientName', 'providerId', 'providerOwnerId', 'providerName',
+        'serviceMode', 'scheduledDate', 'timeSlot', 'durationHours', 'taskSummary',
+        'locationDetail', 'subtotalCents', 'platformFeeCents', 'totalCents',
+        'whopCheckoutId', 'paymentStatus', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.clientId)
+      && data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80
+      && isValidId(data.providerId)
+      && isValidId(data.providerOwnerId)
+      && data.providerName is string && data.providerName.size() >= 2 && data.providerName.size() <= 80
+      && data.serviceMode in ['online', 'physical']
+      && data.scheduledDate is string && data.scheduledDate.size() >= 8 && data.scheduledDate.size() <= 20
+      && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 32
+      && data.durationHours is number && data.durationHours >= 1 && data.durationHours <= 24
+      && data.taskSummary is string && data.taskSummary.size() >= 5 && data.taskSummary.size() <= 600
+      && data.locationDetail is string && data.locationDetail.size() <= 200
+      && data.subtotalCents is number && data.subtotalCents >= 100
+      && data.platformFeeCents is number && data.platformFeeCents >= 0
+      && data.totalCents is number && data.totalCents >= 100
+      && data.whopCheckoutId is string && data.whopCheckoutId.size() >= 3 && data.whopCheckoutId.size() <= 128
+      && data.paymentStatus in ['pending', 'paid', 'refunded']
+      && data.status in ['pending', 'confirmed', 'completed', 'cancelled']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll([
+        'userId', 'planId', 'whopMembershipId', 'status',
+        'monthlyPriceCents', 'currentPeriodEnd', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'planId', 'whopMembershipId', 'whopCheckoutId', 'status',
+        'monthlyPriceCents', 'currentPeriodEnd', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.userId) && data.userId == request.auth.uid
+      && data.planId in ['starter', 'pro', 'studio']
+      && data.whopMembershipId is string && data.whopMembershipId.size() >= 1 && data.whopMembershipId.size() <= 128
+      && (!data.keys().hasAny(['whopCheckoutId']) || (data.whopCheckoutId is string && data.whopCheckoutId.size() <= 128))
+      && data.status in ['active', 'paused', 'cancelled']
+      && data.monthlyPriceCents is number && data.monthlyPriceCents >= 0
+      && data.currentPeriodEnd is string && data.currentPeriodEnd.size() <= 64
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Admins (read-only lookup)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isOwner(adminId);
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Users (PII isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUser(incoming())
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'onboardingCompleted', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Providers (Public Directory, no PII)
+    match /providers/{providerId} {
+      allow get: if isValidId(providerId) && (existing().isActive == true || (isSignedIn() && existing().ownerId == request.auth.uid) || isAdmin());
+      allow list: if resource.data.isActive == true || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(providerId)
+        && isVerifiedUser()
+        && isValidProvider(incoming())
+        && providerId == request.auth.uid
+        && incoming().id == providerId
+        && incoming().ownerId == request.auth.uid
+        && incoming().completedBookings == 0
+        && incoming().rating == 5.0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(providerId)
+        && isVerifiedUser()
+        && isValidProvider(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().completedBookings == existing().completedBookings
+            && incoming().rating == existing().rating
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'headline', 'bio', 'category', 'serviceMode',
+              'location', 'hourlyRate', 'skills', 'availability',
+              'avatarUrl', 'whopPlanTier', 'isActive', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(providerId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // Bookings
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId)
+        && isSignedIn()
+        && (existing().clientId == request.auth.uid || existing().providerOwnerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn()
+        && (resource.data.clientId == request.auth.uid || resource.data.providerOwnerId == request.auth.uid);
+      allow create: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && incoming().id == bookingId
+        && incoming().clientId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/providers/$(incoming().providerId))
+        && get(/databases/$(database)/documents/providers/$(incoming().providerId)).data.ownerId == incoming().providerOwnerId;
+      allow update: if isValidId(bookingId)
+        && isVerifiedUser()
+        && isValidBooking(incoming())
+        && (
+          isAdmin() ||
+          (
+            existing().status in ['pending', 'confirmed']
+            && incoming().id == existing().id
+            && incoming().clientId == existing().clientId
+            && incoming().providerId == existing().providerId
+            && incoming().providerOwnerId == existing().providerOwnerId
+            && incoming().subtotalCents == existing().subtotalCents
+            && incoming().platformFeeCents == existing().platformFeeCents
+            && incoming().totalCents == existing().totalCents
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              (existing().clientId == request.auth.uid
+                && incoming().status in ['confirmed', 'completed', 'cancelled']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'whopCheckoutId', 'updatedAt'])) ||
+              (existing().providerOwnerId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // Subscriptions (Owner-only Whop membership state)
+    match /subscriptions/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidSubscription(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidSubscription(incoming())
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().userId == existing().userId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'planId', 'whopMembershipId', 'whopCheckoutId', 'status',
+              'monthlyPriceCents', 'currentPeriodEnd', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,67 @@
+name: Deploy Firebase security rules
+
+on:
+  # Deploy only the Firebase rules whose source changed.
+  push:
+    branches:
+      - main
+    paths:
+      - 'firestore.rules'
+      - 'storage.rules'
+      - 'firebase.json'
+      - '.github/workflows/firebase-rules.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+      - name: Configure Google credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            echo "Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT_JSON"
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+      - name: Deploy changed Firebase rules only
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          BEFORE_SHA: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          PROJECT_ID="${FIREBASE_PROJECT_ID:-getrich1-bde92}"
+          TARGETS=()
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TARGETS+=("firestore:rules")
+          else
+            CHANGED="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")"
+            echo "$CHANGED"
+            if echo "$CHANGED" | grep -qx 'firestore.rules'; then
+              TARGETS+=("firestore:rules")
+            fi
+            if echo "$CHANGED" | grep -qx 'storage.rules'; then
+              TARGETS+=("storage")
+            fi
+            if echo "$CHANGED" | grep -qx 'firebase.json'; then
+              TARGETS+=("firestore:rules" "storage")
+            fi
+          fi
+          if [ "${#TARGETS[@]}" -eq 0 ]; then
+            echo "No Firebase rule source changes detected."
+            exit 0
+          fi
+          firebase deploy --only "$(IFS=,; echo "${TARGETS[*]}")" --project "$PROJECT_ID" --non-interactive

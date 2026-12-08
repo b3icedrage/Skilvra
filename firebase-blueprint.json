@@ -1,0 +1,349 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Private user account record isolating PII such as email from public directory listings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "onboardingCompleted", "role", "createdAt", "updatedAt"]
+    },
+    "ProviderProfile": {
+      "title": "Service Provider Profile",
+      "description": "Public professional skill profile for online and physical service providers (no PII).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1200
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Engineering & Web",
+            "Design & Brand",
+            "Home & Trades",
+            "Coaching & Wellness",
+            "Photography & Media",
+            "Operations & Finance"
+          ]
+        },
+        "serviceMode": {
+          "type": "string",
+          "enum": ["online", "physical", "both"]
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "hourlyRate": {
+          "type": "number"
+        },
+        "skills": {
+          "type": "array"
+        },
+        "availability": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "whopPlanTier": {
+          "type": "string",
+          "enum": ["starter", "pro", "studio"]
+        },
+        "completedBookings": {
+          "type": "number"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "fullName",
+        "headline",
+        "bio",
+        "category",
+        "serviceMode",
+        "location",
+        "hourlyRate",
+        "skills",
+        "availability",
+        "whopPlanTier",
+        "completedBookings",
+        "rating",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceBooking": {
+      "title": "Service Booking",
+      "description": "Task booking between a client and a provider backed by Whop checkout.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "serviceMode": {
+          "type": "string",
+          "enum": ["online", "physical"]
+        },
+        "scheduledDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "timeSlot": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "durationHours": {
+          "type": "number"
+        },
+        "taskSummary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 600
+        },
+        "locationDetail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "subtotalCents": {
+          "type": "number"
+        },
+        "platformFeeCents": {
+          "type": "number"
+        },
+        "totalCents": {
+          "type": "number"
+        },
+        "whopCheckoutId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["pending", "paid", "refunded"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "completed", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "clientId",
+        "clientName",
+        "providerId",
+        "providerOwnerId",
+        "providerName",
+        "serviceMode",
+        "scheduledDate",
+        "timeSlot",
+        "durationHours",
+        "taskSummary",
+        "locationDetail",
+        "subtotalCents",
+        "platformFeeCents",
+        "totalCents",
+        "whopCheckoutId",
+        "paymentStatus",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WhopSubscription": {
+      "title": "Whop Subscription",
+      "description": "User subscription plan managed via Whop memberships.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planId": {
+          "type": "string",
+          "enum": ["starter", "pro", "studio"]
+        },
+        "whopMembershipId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "whopCheckoutId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "cancelled"]
+        },
+        "monthlyPriceCents": {
+          "type": "number"
+        },
+        "currentPeriodEnd": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "planId",
+        "whopMembershipId",
+        "status",
+        "monthlyPriceCents",
+        "currentPeriodEnd",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user profile and onboarding status isolated from public reads."
+    },
+    "/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/ProviderProfile" },
+      "description": "Public directory profiles detailing provider skills, delivery mode, and rates."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/ServiceBooking" },
+      "description": "Bookings created by clients for providers, linked to Whop checkout IDs."
+    },
+    "/subscriptions/{userId}": {
+      "schema": { "$ref": "#/entities/WhopSubscription" },
+      "description": "Active Whop subscription state for each user."
+    }
+  }
+}
