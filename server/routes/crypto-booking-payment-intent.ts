@@ -57,7 +57,14 @@ export default async function handler(req: any, res: any) {
       if (prior.buyerUid === user.uid && prior.buyerWallet === buyerWallet &&
           prior.sellerWallet === sellerWallet && prior.grossAmount === grossAmount &&
           prior.contractAddress?.toLowerCase() === contractAddress.toLowerCase()) {
-        return res.status(200).json({ ...prior.publicPayload, reused: true });
+        return res.status(200).json({
+          bookingId, workId: prior.workId, buyerWallet: prior.buyerWallet,
+          sellerWallet: prior.sellerWallet, grossAmount: prior.grossAmount,
+          tokenAddress: prior.tokenAddress, contractAddress: prior.contractAddress,
+          chainId: prior.chainId, feeBps: prior.feeBps,
+          sellerNetAmount: prior.sellerNetAmount, platformFeeAmount: prior.platformFeeAmount,
+          planId: prior.planId, expiresAt: prior.expiresAt, reused: true,
+        });
       }
       return res.status(409).json({ error: 'A payment intent already exists for this booking. Refresh or contact support.' });
     }
