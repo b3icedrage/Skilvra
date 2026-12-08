@@ -2,7 +2,7 @@
 
 ## Intended customer experience
 
-Skilvra will accept USDT on BNB Smart Chain (chain ID 56) from compatible EVM wallets. The frontend uses EIP-6963 discovery and EIP-1193 requests, so injected wallets such as MetaMask, Binance Web3 Wallet and Trust Wallet can connect without separate vendor SDKs. WalletConnect is not included in this first adapter; it requires a WalletConnect project ID and separate integration.
+Skilvra will accept USDT on BNB Smart Chain (chain ID 56) from compatible EVM wallets. The frontend supports injected EIP-1193 wallets discovered through EIP-6963 (including compatible MetaMask, Binance Web3 Wallet and Trust Wallet browsers) and an optional WalletConnect v2 connection for external mobile wallet apps. WalletConnect remains disabled until `VITE_WALLETCONNECT_PROJECT_ID` is configured with a real Reown project ID and the deployed domains are allowlisted in Reown Cloud.
 
 ## Pinned asset and treasury
 
@@ -20,7 +20,7 @@ This source code is NOT a live payment integration and must not be used for real
 
 1. Backend routes exist at `/api/crypto/seller-wallet`, `/api/crypto/booking-payment-intent`, and `/api/crypto/verify-booking-payment`. They support signed seller-wallet ownership proof, server-calculated booking pricing, on-chain seller-fee synchronization, and receipt/event verification. They remain disabled until `BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS` is configured.
 2. Seller wallet verification UI and a separate delivered-booking crypto checkout UI are connected to those routes. Buyers connect an injected wallet, review the server quote, approve the exact token allowance, submit payment, and wait for server receipt verification. Existing Whop checkout remains available.
-3. WalletConnect is not included. Mobile users must open Skilvra inside a compatible wallet's in-app browser. WalletConnect needs a project ID and a separate integration for ordinary mobile browsers.
+3. WalletConnect adapter is implemented but gated. Create a project in Reown Cloud, allowlist the exact Skilvra production and preview origins, and set `VITE_WALLETCONNECT_PROJECT_ID` in the Vercel environments that should offer external-wallet connections. Without this public project ID, the external-wallet button stays disabled; injected wallet browsers continue to work. Test Android deep-link return flows across MetaMask, Binance Web3 Wallet and Trust Wallet before enabling broadly.
 4. Validate the full booking lifecycle and confirm every seller profile document is keyed consistently with the authenticated seller UID.
 5. Run unit, integration, failure, replay, concurrency, wrong-chain, RPC-failure, expiry, and BSC mainnet-fork tests. Obtain independent smart-contract security review before deployment.
 6. Deploy from a dedicated hardware-backed or multisig-controlled owner account. Never put a private key in GitHub, Vercel client variables, or chat.
@@ -45,3 +45,11 @@ The payment intent quotes 18-decimal BSC-USD on a 1:1 USD peg assumption. Displa
 
 
 The mainnet contract now checks `validUntil` on-chain so a stale frontend quote cannot be used after its server intent expires. Recompile, test, and deploy the exact reviewed contract source before enabling checkout.
+
+## WalletConnect setup
+
+1. Create a Reown project and copy its public project ID (never a wallet private key or recovery phrase).
+2. Add the exact production and preview origins in the project's allowed domains.
+3. Set `VITE_WALLETCONNECT_PROJECT_ID` in Vercel for the intended environments and redeploy the preview.
+4. Confirm the external-wallet connection opens the selected wallet, returns to Skilvra, stays on BNB Smart Chain (56), and can complete a testnet payment before any mainnet use.
+5. Reown project IDs are public identifiers; do not store wallet secrets in Vercel or GitHub.
