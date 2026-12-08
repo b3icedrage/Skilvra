@@ -15,6 +15,11 @@ describe("SkilvraBep20Payments", function () {
     return { owner, buyer, seller, treasury, other, token, payments, amount };
   }
 
+  it("defaults unconfigured sellers to Starter 8%", async function () {
+    const { seller, payments } = await setup();
+    assert.equal(await payments.getSellerFeeBps(seller.address), 800n);
+  });
+
   it("splits Starter 8% fee after buyer approval", async function () {
     const { buyer, seller, treasury, token, payments, amount } = await setup();
     await payments.setSellerFeeBps(seller.address, 800);
