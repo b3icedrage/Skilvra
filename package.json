@@ -13,7 +13,10 @@
     "test": "tsx --test src/utils/marketplace.test.ts server/whop.test.ts",
     "escrow:compile": "hardhat compile",
     "escrow:test": "hardhat test",
-    "escrow:deploy:base-sepolia": "hardhat run scripts/deploy-base-sepolia.mjs --network baseSepolia"
+    "escrow:deploy:base-sepolia": "hardhat run scripts/deploy-base-sepolia.mjs --network baseSepolia",
+    "bsc:compile": "hardhat compile",
+    "bsc:test": "hardhat test --grep SkilvraBep20Payments",
+    "bsc:deploy:testnet": "hardhat run scripts/deploy-bsc-testnet.mjs --network bscTestnet"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
