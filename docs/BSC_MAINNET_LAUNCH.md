@@ -23,7 +23,7 @@ This source code is NOT a live payment integration and must not be deployed or u
 3. Add a server-side BSC receipt verifier. It must independently fetch the receipt and verify chain ID 56, success status, configured payment-contract address, WorkPaid event, buyer, seller, work ID, gross amount, seller net, treasury fee, and fee tier. Client-provided transaction hashes are never proof by themselves.
 4. Record transaction hashes idempotently in Firestore and prevent a second payment intent or payment for the same work.
 5. Build and run unit, integration, failure, replay, and mainnet fork tests. Obtain independent smart-contract security review before deployment.
-6. Deploy from a dedicated hardware-backed or multisig-controlled owner account. Never put a private key in GitHub, Vercel client variables, or chat.
+7. Deploy from a dedicated hardware-backed or multisig-controlled owner account. Never put a private key in GitHub, Vercel client variables, or chat.
 7. Verify and publish the deployed contract address and ABI, then enable the payment UI only after all above checks pass.
 
 ## Payment risk
@@ -31,4 +31,4 @@ This source code is NOT a live payment integration and must not be deployed or u
 This is direct non-custodial split settlement, not escrow. A confirmed blockchain transfer is generally irreversible. Skilvra cannot claw back a payment or guarantee a refund from this contract. Buyer confirmation must be explicit and show the exact seller, gross amount, seller net, fee, token, and network before the wallet prompt.
 
 A wallet connection does not remove KYC requirements that may be imposed by exchanges, wallet providers, payment partners, or applicable law.
-\n\n## Backend configuration\n\n- `BSC_MAINNET_RPC_URL`: BNB Smart Chain mainnet RPC endpoint (server-only).\n- `BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS`: deployed Skilvra payment splitter address. Leave unset to keep crypto checkout disabled.\n\nThe payment intent quotes 18-decimal BSC-USD on a 1:1 USD peg assumption. Display the exact USDT amount to the buyer and revalidate the token/peg and contract on-chain before launch.\n
+\n\n## Backend configuration\n\n- `BSC_MAINNET_RPC_URL`: BNB Smart Chain mainnet RPC endpoint (server-only).\n- `BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS`: deployed Skilvra payment splitter address. Leave unset to keep crypto checkout disabled.\n\nThe payment intent quotes 18-decimal BSC-USD on a 1:1 USD peg assumption. Display the exact USDT amount to the buyer and revalidate the token/peg and contract on-chain before launch.\n\n\nThe mainnet contract now checks `validUntil` on-chain so a stale frontend quote cannot be used after its server intent expires. Recompile, test, and deploy the exact reviewed contract source before enabling checkout.\n
