@@ -3,6 +3,7 @@ import { BookingDeliverables } from './BookingDeliverables';
 import { BookingChat } from './BookingChat';
 import { EscrowCheckoutModal } from './EscrowCheckoutModal';
 import { BscPaymentCheckoutModal } from './BscPaymentCheckoutModal';
+import { SellerBscWalletSetup } from './SellerBscWalletSetup';
 import {
   formatCurrencyCents,
   type BookingStatus,
@@ -18,6 +19,7 @@ interface BookingsViewProps {
   onRetryPayout: (bookingId: string) => Promise<void>;
   onExploreDirectory: () => void;
   getAuthToken: () => Promise<string>;
+  isSeller: boolean;
 }
 
 type BookingFilterTab = 'all' | 'upcoming' | 'completed' | 'cancelled';
@@ -31,6 +33,7 @@ export function BookingsView({
   onRetryPayout,
   onExploreDirectory,
   getAuthToken,
+  isSeller,
 }: BookingsViewProps) {
   const [filterTab, setFilterTab] = useState<BookingFilterTab>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -56,6 +59,7 @@ export function BookingsView({
 
   return (
     <section className="min-h-screen max-w-[1200px] mx-auto bg-[#0B0F19] px-4 py-8 text-[#F8FAFC] space-y-6 sm:px-6">
+      {isSeller && <SellerBscWalletSetup getAuthToken={getAuthToken} />}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-6">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-[#F8FAFC]">
