@@ -37,7 +37,7 @@ export default async function handler(req: any, res: any) {
       if (intent.txHash === txHash) return res.status(200).json({ paid: true, alreadyVerified: true });
       return res.status(409).json({ error: 'This booking has already been paid.' });
     }
-    if (intent.status !== 'pending' || intent.expiresAt?.toDate?.()?.getTime() <= Date.now()) {
+    if (intent.status !== 'pending' || new Date(intent.expiresAt).getTime() <= Date.now()) {
       return res.status(410).json({ error: 'Payment intent expired. Create a new checkout.' });
     }
 
