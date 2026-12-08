@@ -2,8 +2,8 @@
 
 ## Current safety status
 
-- This implementation is testnet-only. The contract constructor accepts chain ID 97 (BNB Smart Chain testnet) and 84532 solely for the repository's existing local Hardhat test network.
-- The deployment script refuses every network except BNB Smart Chain testnet (chain ID 97).
+- This implementation is testnet-only. The contract constructor accepts chain ID 97 (BNB Smart Chain testnet) and 84532 (Base Sepolia); the deployment script itself refuses every network except chain ID 97.
+- No production network is accepted by the deployment script.
 - No mainnet deployment script or mainnet token address is included.
 - The contract does not custody or escrow funds. After the seller marks a job delivered and the buyer reviews and approves it in Skilvra, the buyer approves USDT spending and calls `payAfterApproval`. The contract atomically transfers the seller's net amount and the platform fee directly from the buyer.
 - Payments cannot be reversed by the contract once confirmed. This is not escrow, a refund guarantee, or dispute resolution.
