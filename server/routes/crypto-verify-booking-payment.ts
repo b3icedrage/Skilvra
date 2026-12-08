@@ -12,7 +12,7 @@ export default async function handler(req: any, res: any) {
     const user = await verifyFirebaseRequest(req);
     const bookingId = typeof req.body?.bookingId === 'string' ? req.body.bookingId : '';
     const txHash = String(req.body?.txHash ?? '');
-    if (!/^bk_[A-Za-z0-9_-]+$/.test(bookingId) || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(bookingId) || !/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
       return res.status(400).json({ error: 'A valid booking ID and transaction hash are required.' });
     }
     const contractAddress = process.env.BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS?.trim();
