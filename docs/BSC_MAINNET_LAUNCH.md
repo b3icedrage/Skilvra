@@ -16,16 +16,19 @@ Token contract details should be independently rechecked on BscScan and against 
 
 ## Critical launch blockers
 
-This source code is NOT a live payment integration and must not be deployed or used for real payments yet.
+This source code is NOT a live payment integration and must not be used for real payments yet.
 
-1. The current marketplace request/offer UI does not yet have a complete accepted-offer, seller-wallet verification, delivered-work, and buyer-approval state machine for these crypto requests.
-2. The app must create a server-authorized payment intent that binds the Firebase buyer, accepted offer, seller wallet, amount, plan fee, and unique work ID. Do not accept seller, amount, or work ID as trusted client values.
-3. Add a server-side BSC receipt verifier. It must independently fetch the receipt and verify chain ID 56, success status, configured payment-contract address, WorkPaid event, buyer, seller, work ID, gross amount, seller net, treasury fee, and fee tier. Client-provided transaction hashes are never proof by themselves.
-4. Record transaction hashes idempotently in Firestore and prevent a second payment intent or payment for the same work.
-5. Build and run unit, integration, failure, replay, and mainnet fork tests. Obtain independent smart-contract security review before deployment.
-7. Deploy from a dedicated hardware-backed or multisig-controlled owner account. Never put a private key in GitHub, Vercel client variables, or chat.
-7. Verify and publish the deployed contract address and ABI, then enable the payment UI only after all above checks pass.
+1. Backend routes exist at `/api/crypto/seller-wallet`, `/api/crypto/booking-payment-intent`, and `/api/crypto/verify-booking-payment`. They support signed seller-wallet ownership proof, server-calculated booking pricing, on-chain seller-fee synchronization, and receipt/event verification. They remain disabled until `BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS` is configured.
+2. Seller wallet verification UI and a separate delivered-booking crypto checkout UI are connected to those routes. Buyers connect an injected wallet, review the server quote, approve the exact token allowance, submit payment, and wait for server receipt verification. Existing Whop checkout remains available.
+3. WalletConnect is not included. Mobile users must open Skilvra inside a compatible wallet's in-app browser. WalletConnect needs a project ID and a separate integration for ordinary mobile browsers.
+4. Validate the full booking lifecycle and confirm every seller profile document is keyed consistently with the authenticated seller UID.
+5. Run unit, integration, failure, replay, concurrency, wrong-chain, RPC-failure, expiry, and BSC mainnet-fork tests. Obtain independent smart-contract security review before deployment.
+6. Deploy from a dedicated hardware-backed or multisig-controlled owner account. Never put a private key in GitHub, Vercel client variables, or chat.
+7. Configure each seller wallet's on-chain fee to match the active plan: Starter 800 bps, Pro 200 bps, Studio 0 bps. Checkout blocks if the on-chain fee differs.
+8. Verify and publish the deployed contract address and ABI. Enable production checkout only after all checks and review pass.
 
+The mainnet contract enforces `validUntil` on-chain so an expired server quote cannot be used for a new payment.
+ 
 ## Payment risk
 
 This is direct non-custodial split settlement, not escrow. A confirmed blockchain transfer is generally irreversible. Skilvra cannot claw back a payment or guarantee a refund from this contract. Buyer confirmation must be explicit and show the exact seller, gross amount, seller net, fee, token, and network before the wallet prompt.
