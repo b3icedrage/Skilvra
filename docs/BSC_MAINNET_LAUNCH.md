@@ -31,4 +31,14 @@ This source code is NOT a live payment integration and must not be deployed or u
 This is direct non-custodial split settlement, not escrow. A confirmed blockchain transfer is generally irreversible. Skilvra cannot claw back a payment or guarantee a refund from this contract. Buyer confirmation must be explicit and show the exact seller, gross amount, seller net, fee, token, and network before the wallet prompt.
 
 A wallet connection does not remove KYC requirements that may be imposed by exchanges, wallet providers, payment partners, or applicable law.
-\n\n## Backend configuration\n\n- `BSC_MAINNET_RPC_URL`: BNB Smart Chain mainnet RPC endpoint (server-only).\n- `BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS`: deployed Skilvra payment splitter address. Leave unset to keep crypto checkout disabled.\n\nThe payment intent quotes 18-decimal BSC-USD on a 1:1 USD peg assumption. Display the exact USDT amount to the buyer and revalidate the token/peg and contract on-chain before launch.\n\n\nThe mainnet contract now checks `validUntil` on-chain so a stale frontend quote cannot be used after its server intent expires. Recompile, test, and deploy the exact reviewed contract source before enabling checkout.\n
+
+
+## Backend configuration
+
+- `BSC_MAINNET_RPC_URL`: BNB Smart Chain mainnet RPC endpoint (server-only).
+- `BSC_MAINNET_PAYMENT_CONTRACT_ADDRESS`: deployed Skilvra payment splitter address. Leave unset to keep crypto checkout disabled.
+
+The payment intent quotes 18-decimal BSC-USD on a 1:1 USD peg assumption. Display the exact USDT amount to the buyer and revalidate the token/peg and contract on-chain before launch.
+
+
+The mainnet contract now checks `validUntil` on-chain so a stale frontend quote cannot be used after its server intent expires. Recompile, test, and deploy the exact reviewed contract source before enabling checkout.
