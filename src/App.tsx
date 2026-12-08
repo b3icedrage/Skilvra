@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   auth,
+  addDoc,
   collection,
   db,
   deleteDoc,
@@ -40,6 +41,7 @@ import { ProviderDetailModal } from './components/ProviderDetailModal';
 import { BookingsView } from './components/BookingsView';
 import { SubscriptionsView } from './components/SubscriptionsView';
 import { NotificationsView, type AppNotification } from './components/NotificationsView';
+import { RequestsView, type BuyerRequest, type BuyerRequestOffer } from './components/RequestsView';
 import { MarketplaceOperations } from './components/MarketplaceOperations';
 import { applyPageSeo } from './utils/seo';
 import { INITIAL_DEMO_BOOKINGS, SEED_PROVIDERS } from './data/seedProviders';
@@ -90,6 +92,8 @@ function MarketplaceApp() {
 
   const [bookings, setBookings] = useState<ServiceBooking[]>(INITIAL_DEMO_BOOKINGS);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [buyerRequests, setBuyerRequests] = useState<BuyerRequest[]>([]);
+  const [requestOffers, setRequestOffers] = useState<BuyerRequestOffer[]>([]);
   const [reviews, setReviews] = useState<ReviewFeedItem[]>([]);
   const [subscription, setSubscription] = useState<WhopSubscription>(DEFAULT_SUBSCRIPTION);
   const [whopLiveConfigured, setWhopLiveConfigured] = useState(false);
@@ -175,25 +179,18 @@ function MarketplaceApp() {
               displayName: pendingSignupName.current || user.displayName || 'Member',
               photoURL: user.photoURL ?? '',
               onboardingCompleted: false,
-              role: 'seller',
+              role: pendingSignupRole.current,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
             setIsAdmin(false);
-            setUserRole('seller');
+            setUserRole(pendingSignupRole.current);
             setFirstTimeOnboarding(false);
             setActiveTab('home');
           } else {
             const data = snap.data() as { onboardingCompleted?: boolean; role?: string; isAdmin?: boolean };
-            // Skilvra is an all-professional marketplace: migrate every existing
-            // account to the seller role when it next signs in. Admin status stays separate.
-            if (data.role !== 'seller') {
-              await updateDoc(userRef, {
-                role: 'seller',
-                updatedAt: serverTimestamp(),
-              });
-            }
-            setUserRole('seller');
+            // Keep the account type chosen at registration.
+            setUserRole(data.role === 'seller' ? 'seller' : 'buyer');
             setIsAdmin(data.isAdmin === true);
             setFirstTimeOnboarding(false);
           }
@@ -335,6 +332,18 @@ function MarketplaceApp() {
       collection(db, 'notifications'),
       where('recipientId', '==', firebaseUser.uid)
     );
+    const requestsQuery = query(collection(db, 'buyerRequests'), where('status', '==', 'open'));
+    const unsubRequests = onSnapshot(requestsQuery, (snapshot) => {
+      const items: BuyerRequest[] = [];
+      snapshot.forEach((requestDoc) => { const d = requestDoc.data(); items.push({ id: requestDoc.id, buyerId: String(d.buyerId ?? ''), buyerName: String(d.buyerName ?? 'Buyer'), title: String(d.title ?? ''), description: String(d.description ?? ''), category: String(d.category ?? 'Other'), serviceMode: d.serviceMode === 'online' || d.serviceMode === 'physical' ? d.serviceMode : 'both', budgetCents: typeof d.budgetCents === 'number' ? d.budgetCents : undefined, status: 'open', createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); });
+      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)); setBuyerRequests(items);
+    }, (err) => handleFirestoreError(err, OperationType.LIST, 'buyerRequests'));
+    const offersQuery = query(collection(db, 'buyerRequestOffers'), or(where('buyerId', '==', firebaseUser.uid), where('sellerId', '==', firebaseUser.uid)));
+    const unsubOffers = onSnapshot(offersQuery, (snapshot) => {
+      const items: BuyerRequestOffer[] = [];
+      snapshot.forEach((offerDoc) => { const d = offerDoc.data(); items.push({ id: offerDoc.id, requestId: String(d.requestId ?? ''), buyerId: String(d.buyerId ?? ''), sellerId: String(d.sellerId ?? ''), sellerName: String(d.sellerName ?? 'Professional'), message: String(d.message ?? ''), priceCents: typeof d.priceCents === 'number' ? d.priceCents : undefined, createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); }); setRequestOffers(items);
+    }, (err) => handleFirestoreError(err, OperationType.LIST, 'buyerRequestOffers'));
+
     const unsubNotifications = onSnapshot(
       notificationsQuery,
       (snapshot) => {
@@ -387,6 +396,8 @@ function MarketplaceApp() {
     return () => {
       unsubBookings();
       unsubNotifications();
+      unsubRequests();
+      unsubOffers();
       unsubSubscription();
     };
   }, [authReady, firebaseUser, isAdmin]);
@@ -434,19 +445,18 @@ function MarketplaceApp() {
   );
 
   const handleGoogleSignIn = async (role: 'buyer' | 'seller') => {
-    pendingSignupRole.current = 'seller';
+    pendingSignupRole.current = role;
     pendingSignupName.current = '';
     await signInWithPopup(auth, googleProvider);
   };
 
   const handleEmailSignIn = async (details: { email: string; password: string }) => {
-    pendingSignupRole.current = 'seller';
     pendingSignupName.current = '';
     await signInWithEmailAndPassword(auth, details.email, details.password);
   };
 
   const handleEmailSignUp = async (details: { fullName: string; email: string; password: string; role: 'buyer' | 'seller' }) => {
-    pendingSignupRole.current = 'seller';
+    pendingSignupRole.current = details.role;
     pendingSignupName.current = details.fullName;
     const credential = await createUserWithEmailAndPassword(auth, details.email, details.password);
     await updateProfile(credential.user, { displayName: details.fullName });
@@ -482,15 +492,25 @@ function MarketplaceApp() {
   };
 
   const handleNavigate = (tab: ActiveTab) => {
-    if ((tab === 'profile' || tab === 'payouts') && !isSignedIn) {
+    if ((tab === 'profile' || tab === 'payouts' || tab === 'requests') && !isSignedIn) {
       setSignInModalOpen(true);
       return;
     }
     
-    const route = tab === 'onlineServices' ? '/online-services' : tab === 'localServices' ? '/local-services' : tab === 'directory' ? '/explore' : tab === 'legal' ? '/terms' : tab === 'admin' ? '/admin' : '/';
+    const route = tab === 'onlineServices' ? '/online-services' : tab === 'localServices' ? '/local-services' : tab === 'directory' ? '/explore' : tab === 'requests' ? '/requests' : tab === 'legal' ? '/terms' : tab === 'admin' ? '/admin' : '/';
     if (window.location.pathname !== route) window.history.pushState({}, '', route);
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const handleCreateBuyerRequest = async (request: Omit<BuyerRequest, 'id' | 'createdAt' | 'status'>) => {
+    if (!firebaseUser || userRole !== 'buyer') throw new Error('Sign in with a buyer account to post a request.');
+    await addDoc(collection(db, 'buyerRequests'), { ...request, status: 'open', createdAt: serverTimestamp() });
+  };
+
+  const handleSendRequestOffer = async (request: BuyerRequest, message: string, priceCents?: number) => {
+    if (!firebaseUser || userRole !== 'seller') throw new Error('Sign in with a seller account to send an offer.');
+    await addDoc(collection(db, 'buyerRequestOffers'), { requestId: request.id, buyerId: request.buyerId, sellerId: firebaseUser.uid, sellerName: activeUserName, message, ...(priceCents ? { priceCents } : {}), createdAt: serverTimestamp() });
   };
 
   const handleOpenServices = (mode: 'online' | 'physical') => {
@@ -905,7 +925,7 @@ function MarketplaceApp() {
         onNavigate={handleNavigate}
         isSignedIn={isSignedIn}
         hasProfile={Boolean(currentUserProfile)}
-        isSeller={true}
+        isSeller={userRole === 'seller'}
         isAdmin={isAdmin}
         unreadNotifications={notifications.filter((item) => !item.read).length}
         userName={isSignedIn ? activeUserName : null}
@@ -955,6 +975,8 @@ function MarketplaceApp() {
             onExploreDirectory={() => setActiveTab('directory')}
           />
         )}
+
+        {activeTab === 'requests' && <RequestsView requests={buyerRequests} offers={requestOffers} currentUserId={activeUserId} currentUserName={activeUserName} role={userRole} onCreateRequest={handleCreateBuyerRequest} onSendOffer={handleSendRequestOffer} />}
 
         {activeTab === 'notifications' && (
           <NotificationsView
@@ -1037,7 +1059,7 @@ function MarketplaceApp() {
         displayName={activeUserName}
         planId={subscription.planId}
         isAdmin={isAdmin}
-        isSeller={true}
+        isSeller={userRole === 'seller'}
         onClose={() => setAccountDrawerOpen(false)}
         onNavigate={(route) => {
           if (route === 'legal') { handleNavigate('legal'); return; }
