@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BookingDeliverables } from './BookingDeliverables';
 import { BookingChat } from './BookingChat';
 import { EscrowCheckoutModal } from './EscrowCheckoutModal';
+import { BscPaymentCheckoutModal } from './BscPaymentCheckoutModal';
 import {
   formatCurrencyCents,
   type BookingStatus,
@@ -16,6 +17,7 @@ interface BookingsViewProps {
   onApproveAndPay: (bookingId: string) => Promise<void>;
   onRetryPayout: (bookingId: string) => Promise<void>;
   onExploreDirectory: () => void;
+  getAuthToken: () => Promise<string>;
 }
 
 type BookingFilterTab = 'all' | 'upcoming' | 'completed' | 'cancelled';
@@ -28,10 +30,12 @@ export function BookingsView({
   onApproveAndPay,
   onRetryPayout,
   onExploreDirectory,
+  getAuthToken,
 }: BookingsViewProps) {
   const [filterTab, setFilterTab] = useState<BookingFilterTab>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [checkoutBooking, setCheckoutBooking] = useState<ServiceBooking | null>(null);
+  const [cryptoCheckoutBooking, setCryptoCheckoutBooking] = useState<ServiceBooking | null>(null);
   const [chatBooking, setChatBooking] = useState<ServiceBooking | null>(null);
 
   const filteredBookings = bookings.filter((b) => {
@@ -193,6 +197,9 @@ export function BookingsView({
                         {booking.status === 'delivered' && (
                           <div className="min-w-[220px]">
                             <BookingDeliverables booking={booking} isSeller={isProvider} onSellerDelivered={onSellerDelivered} />
+                            {!isProvider && booking.paymentStatus === 'pending' && (
+                              <button type="button" onClick={() => setCryptoCheckoutBooking(booking)} className="mt-2 ml-2 rounded-md border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20">Pay with crypto</button>
+                            )}
                             {!isProvider && (
                               <button
                                 type="button"
@@ -263,6 +270,7 @@ export function BookingsView({
         </div>
       )}
       {chatBooking && <BookingChat booking={chatBooking} currentUserId={currentUserId} onClose={() => setChatBooking(null)} />}
+      <BscPaymentCheckoutModal booking={cryptoCheckoutBooking} getAuthToken={getAuthToken} onClose={() => setCryptoCheckoutBooking(null)} onPaid={() => setCryptoCheckoutBooking(null)} />
       <EscrowCheckoutModal
         open={Boolean(checkoutBooking)}
         amountCents={checkoutBooking?.totalCents ?? 0}
