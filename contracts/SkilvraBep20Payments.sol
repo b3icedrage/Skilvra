@@ -23,6 +23,7 @@ contract SkilvraBep20Payments {
     uint8 public immutable tokenDecimals;
 
     mapping(address => uint16) public sellerFeeBps;
+    mapping(address => bool) public sellerFeeConfigured;
     mapping(bytes32 => bool) public paidWorkIds;
 
     uint256 private unlocked = 1;
@@ -72,7 +73,13 @@ contract SkilvraBep20Payments {
         require(seller != address(0), "ZERO_SELLER");
         require(feeBps <= MAX_FEE_BPS, "FEE_TOO_HIGH");
         sellerFeeBps[seller] = feeBps;
+        sellerFeeConfigured[seller] = true;
         emit SellerFeeUpdated(seller, feeBps);
+    }
+
+    /// @notice Unconfigured sellers use the Starter fee (8%) by default.
+    function getSellerFeeBps(address seller) public view returns (uint16) {
+        return sellerFeeConfigured[seller] ? sellerFeeBps[seller] : 800;
     }
 
     /// @notice Buyer calls this only after the seller has marked work delivered
@@ -88,7 +95,7 @@ contract SkilvraBep20Payments {
         require(seller != address(0) && seller != msg.sender, "INVALID_SELLER");
         require(grossAmount > 0, "INVALID_AMOUNT");
 
-        uint16 feeBps = sellerFeeBps[seller];
+        uint16 feeBps = getSellerFeeBps(seller);
         uint256 platformFee = (grossAmount * feeBps) / BPS_DENOMINATOR;
         uint256 sellerAmount = grossAmount - platformFee;
         paidWorkIds[workId] = true;
