@@ -43,7 +43,11 @@ export const config = { api: { bodyParser: false } };
 
 export default async function handler(req: any, res: any) {
   const pathname = typeof req.url === 'string' ? req.url.split('?')[0] : '';
-  const path = pathname.startsWith('/api/') ? pathname.slice('/api/'.length) : '';
+  const routedPath = req.query?.path;
+  const path = typeof routedPath === 'string'
+    ? routedPath
+    : Array.isArray(routedPath) ? routedPath.join('/') 
+    : pathname.startsWith('/api/') ? pathname.slice('/api/'.length) : '';
   const parts = path.split('/').filter(Boolean).map((part: string) => decodeURIComponent(part));
   let key = parts.join('/');
 

@@ -2,11 +2,15 @@
   "rewrites": [
     {
       "source": "/services/:slug",
-      "destination": "/api/service-page?slug=:slug"
+      "destination": "/api/dispatch?path=service-page&slug=:slug"
     },
     {
       "source": "/sitemap.xml",
-      "destination": "/api/sitemap"
+      "destination": "/api/dispatch?path=sitemap"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/dispatch?path=:path*"
     }
   ],
   "crons": [
