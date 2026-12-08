@@ -976,6 +976,7 @@ function MarketplaceApp() {
               if (!firebaseUser) throw new Error('Sign in before making a crypto payment.');
               return firebaseUser.getIdToken();
             }}
+            isSeller={userRole === 'seller'}
             onExploreDirectory={() => setActiveTab('directory')}
           />
         )}
