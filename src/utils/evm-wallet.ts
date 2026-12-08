@@ -2,7 +2,7 @@
  * Wallet-agnostic EVM connection helper for Skilvra.
  * Supports injected EIP-1193 wallets and EIP-6963 discovery
  * (MetaMask, Binance Web3 Wallet, Trust Wallet and compatible providers).
- * This does not connect to non-EVM chains or use WalletConnect.
+ * WalletConnect external-app sessions are initiated by the checkout component.
  */
 
 export interface Eip1193Provider {
