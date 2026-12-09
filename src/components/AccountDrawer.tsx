@@ -48,7 +48,7 @@ export function AccountDrawer({ open, user, displayName, planId, isAdmin = false
           <div className="border-b border-slate-100 p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                {user?.photoURL ? <img src={user.photoURL} alt="" className="h-12 w-12 rounded-full object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">{displayName.slice(0, 1).toUpperCase()}</span>}
+                {user?.photoURL ? <img src={user.photoURL} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-full object-cover" /> : <span className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-sm font-bold text-indigo-700">{displayName.slice(0, 1).toUpperCase()}</span>}
                 <div className="min-w-0"><p className="truncate text-sm font-bold text-slate-950">{displayName}</p><p className="truncate text-xs text-slate-500">{user?.email ?? 'Preview account'}</p></div>
               </div>
               <button onClick={onClose} aria-label="Close account menu" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5" /></button>
