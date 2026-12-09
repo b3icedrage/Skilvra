@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - 'firestore.rules'
+      - 'firestore.indexes.json'
       - 'storage.rules'
       - 'firebase.json'
       - '.github/workflows/firebase-rules.yml'
@@ -53,11 +54,14 @@ jobs:
             if echo "$CHANGED" | grep -qx 'firestore.rules'; then
               TARGETS+=("firestore:rules")
             fi
+            if echo "$CHANGED" | grep -qx 'firestore.indexes.json'; then
+              TARGETS+=("firestore:indexes")
+            fi
             if echo "$CHANGED" | grep -qx 'storage.rules'; then
               TARGETS+=("storage")
             fi
             if echo "$CHANGED" | grep -qx 'firebase.json'; then
-              TARGETS+=("firestore:rules" "storage")
+              TARGETS+=("firestore:rules" "firestore:indexes" "storage")
             fi
           fi
           if [ "${#TARGETS[@]}" -eq 0 ]; then
