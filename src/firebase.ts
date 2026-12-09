@@ -44,6 +44,8 @@ if (!firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.appId
 }
 
 const app = initializeApp(firebaseConfig);
+// Keep Firestore's default in-memory cache. Do not persist private bookings,
+// notifications or chat data into IndexedDB on shared devices.
 export const db = firebaseConfig.firestoreDatabaseId
   ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
   : getFirestore(app);

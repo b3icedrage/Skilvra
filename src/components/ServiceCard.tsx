@@ -16,7 +16,7 @@ export function ServiceCard({ provider, onSelect }: ServiceCardProps) {
     <article className="group flex h-full flex-col rounded-2xl border border-guild-700/90 bg-guild-900 p-4 shadow-lg shadow-black/10 transition-all duration-200 hover:-translate-y-1 hover:border-indigo-400/45 hover:bg-guild-850 hover:shadow-xl hover:shadow-black/25 sm:p-5">
       <div className="flex items-start gap-3.5">
         {provider.avatarUrl && !imageFailed ? (
-          <img src={provider.avatarUrl} alt="" loading="lazy" onError={() => setImageFailed(true)} className="h-14 w-14 shrink-0 rounded-xl border border-guild-700 object-cover" />
+          <img src={provider.avatarUrl} alt="" loading="lazy" decoding="async" onError={() => setImageFailed(true)} className="h-14 w-14 shrink-0 rounded-xl border border-guild-700 object-cover" />
         ) : (
           <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-indigo-400/25 bg-indigo-400/10 text-sm font-extrabold text-indigo-200">{initials}</div>
         )}
