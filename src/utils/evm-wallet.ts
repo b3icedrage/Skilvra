@@ -24,12 +24,6 @@ export interface WalletInfo {
   provider: Eip1193Provider;
 }
 
-declare global {
-  interface Window {
-    ethereum?: Eip1193Provider;
-  }
-}
-
 const BSC_CHAIN_ID = '0x38';
 const BSC_CHAIN = {
   chainId: BSC_CHAIN_ID,
@@ -62,7 +56,7 @@ export async function discoverEvmWallets(timeoutMs = 350): Promise<WalletInfo[]>
   await new Promise((resolve) => window.setTimeout(resolve, timeoutMs));
   window.removeEventListener('eip6963:announceProvider', onAnnounce);
 
-  const injected = window.ethereum;
+  const injected = (window as Window & { ethereum?: Eip1193Provider }).ethereum;
   const providers = injected?.providers?.length ? injected.providers : injected ? [injected] : [];
   providers.forEach((provider, index) => {
     const name = provider.isBinance ? 'Binance Web3 Wallet'
