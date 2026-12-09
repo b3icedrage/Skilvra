@@ -13,7 +13,11 @@
     "test": "tsx --test src/utils/marketplace.test.ts server/whop.test.ts",
     "escrow:compile": "hardhat compile",
     "escrow:test": "hardhat test",
-    "escrow:deploy:base-sepolia": "hardhat run scripts/deploy-base-sepolia.mjs --network baseSepolia"
+    "escrow:deploy:base-sepolia": "hardhat run scripts/deploy-base-sepolia.mjs --network baseSepolia",
+    "bsc:compile": "hardhat compile",
+    "bsc:test": "hardhat test --grep SkilvraBep20Payments",
+    "bsc:deploy:testnet": "hardhat run scripts/deploy-bsc-testnet.mjs --network bscTestnet",
+    "bsc:deploy:mainnet": "hardhat run scripts/deploy-bsc-mainnet.mjs --network bscMainnet"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
@@ -34,7 +38,9 @@
     "@whop/embedded-components-react-js": "^1.0.0",
     "@whop/embedded-components-vanilla-js": "^1.0.0",
     "@supabase/supabase-js": "^2.57.4",
-    "ethers": "^6.14.0"
+    "ethers": "^6.14.0",
+    "@walletconnect/ethereum-provider": "^2.21.1",
+    "@reown/appkit": "^1.8.24"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",

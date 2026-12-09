@@ -972,6 +972,11 @@ function MarketplaceApp() {
             onSellerDelivered={handleSellerDelivered}
             onApproveAndPay={handleApproveAndPay}
             onRetryPayout={handleRetryPayout}
+            getAuthToken={async () => {
+              if (!firebaseUser) throw new Error('Sign in before making a crypto payment.');
+              return firebaseUser.getIdToken();
+            }}
+            isSeller={userRole === 'seller'}
             onExploreDirectory={() => setActiveTab('directory')}
           />
         )}
