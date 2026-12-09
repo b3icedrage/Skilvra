@@ -13,9 +13,6 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
   addDoc,
   orderBy,
   doc,
@@ -47,23 +44,11 @@ if (!firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.appId
 }
 
 const app = initializeApp(firebaseConfig);
-// Keep frequently revisited marketplace data available across reloads. Firestore
-// still syncs live changes; IndexedDB is only the local read cache.
-const databaseId = firebaseConfig.firestoreDatabaseId;
-function createFirestore() {
-  try {
-    return initializeFirestore(
-      app,
-      { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) },
-      databaseId
-    );
-  } catch (error) {
-    // Private browsing / restricted storage can block IndexedDB persistence.
-    console.warn('Persistent Firestore cache unavailable; using the SDK default cache.', error);
-    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
-  }
-}
-export const db = createFirestore();
+// Keep Firestore's default in-memory cache. Do not persist private bookings,
+// notifications or chat data into IndexedDB on shared devices.
+export const db = firebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 export const storage: FirebaseStorage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
