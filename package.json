@@ -39,7 +39,8 @@
     "@whop/embedded-components-vanilla-js": "^1.0.0",
     "@supabase/supabase-js": "^2.57.4",
     "ethers": "^6.14.0",
-    "@walletconnect/ethereum-provider": "^2.21.1"
+    "@walletconnect/ethereum-provider": "^2.21.1",
+    "@reown/appkit": "^1.8.24"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
