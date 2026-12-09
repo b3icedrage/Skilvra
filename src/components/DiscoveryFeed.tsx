@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Bookmark, BookmarkCheck, CheckCircle2, Compass, ShieldCheck, Star, BadgeCheck, LockKeyhole, Award } from 'lucide-react';
 import type { ReviewFeedItem } from './ReviewsHomeView';
 import { MobileSearchCard } from './MobileSearchCard';
@@ -36,11 +36,19 @@ function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'G';
 }
 
-function bestReview(provider: ProviderProfile, reviews: ReviewFeedItem[]) {
-  return reviews.filter((review) => review.providerName.toLowerCase() === provider.fullName.toLowerCase()).sort((a, b) => b.rating - a.rating)[0];
-}
-
 export function DiscoveryFeed({ providers, filteredProviders, reviews, filters, onFiltersChange, onSelectProvider, currentUserId, onEditOwnService, onDeleteOwnService }: DiscoveryFeedProps) {
+  // Build the provider -> best review lookup once. The previous per-card filter+sort
+  // scanned the entire review feed for every provider (O(providers × reviews)).
+  const bestReviewByProvider = useMemo(() => {
+    const lookup = new Map<string, ReviewFeedItem>();
+    for (const review of reviews) {
+      const key = review.providerName.trim().toLowerCase();
+      const current = lookup.get(key);
+      if (!current || review.rating > current.rating) lookup.set(key, review);
+    }
+    return lookup;
+  }, [reviews]);
+
   const [savedProviderIds, setSavedProviderIds] = useState<string[]>(() => {
     try {
       const stored = window.localStorage.getItem('guildwork:saved-providers');
@@ -146,7 +154,7 @@ export function DiscoveryFeed({ providers, filteredProviders, reviews, filters, 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
           {visibleProviders.map((provider) => {
             const isOwnService = Boolean(currentUserId) && provider.ownerId === currentUserId;
-            const review = bestReview(provider, reviews);
+            const review = bestReviewByProvider.get(provider.fullName.trim().toLowerCase());
             const tier = provider.whopPlanTier ?? 'starter';
             return (
               <article key={provider.id} className="group overflow-hidden rounded-2xl border border-slate-800 bg-[#151C2C] text-left shadow-sm transition hover:border-emerald-500/40 hover:shadow-lg md:rounded-xl md:border-slate-200 md:bg-white md:hover:border-slate-200"><button type="button" onClick={() => { if (!isOwnService) onSelectProvider(provider); }} className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500">
@@ -155,7 +163,7 @@ export function DiscoveryFeed({ providers, filteredProviders, reviews, filters, 
                   {review && <p className="mt-2 text-[11px] font-medium text-slate-400 md:text-slate-300">— {review.reviewerName}</p>}
                 </div>
                 <div className="flex items-center gap-3 px-4 pb-2 pt-4">
-                  {provider.avatarUrl ? <img src={provider.avatarUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover md:h-14 md:w-14" /> : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-sm font-bold text-indigo-200 md:bg-slate-100 md:text-slate-600 md:h-14 md:w-14">{initials(provider.fullName)}</span>}
+                  {provider.avatarUrl ? <img src={provider.avatarUrl} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover md:h-14 md:w-14" /> : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-sm font-bold text-indigo-200 md:bg-slate-100 md:text-slate-600 md:h-14 md:w-14">{initials(provider.fullName)}</span>}
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate text-sm font-bold text-white md:text-slate-950">{provider.fullName}</span>

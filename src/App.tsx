@@ -11,6 +11,7 @@ import {
   handleFirestoreError,
   onAuthStateChanged,
   onSnapshot,
+  orderBy,
   OperationType,
   or,
   query,
@@ -285,7 +286,7 @@ function MarketplaceApp() {
       : query(collection(db, 'bookings'), or(
           where('clientId', '==', firebaseUser.uid),
           where('providerOwnerId', '==', firebaseUser.uid)
-        ));
+        ), orderBy('createdAt', 'desc'));
     const unsubBookings = onSnapshot(
       bookingsQuery,
       (snapshot) => {
@@ -330,15 +331,16 @@ function MarketplaceApp() {
 
     const notificationsQuery = query(
       collection(db, 'notifications'),
-      where('recipientId', '==', firebaseUser.uid)
+      where('recipientId', '==', firebaseUser.uid),
+      orderBy('createdAt', 'desc')
     );
-    const requestsQuery = query(collection(db, 'buyerRequests'), where('status', '==', 'open'));
+    const requestsQuery = query(collection(db, 'buyerRequests'), where('status', '==', 'open'), orderBy('createdAt', 'desc'));
     const unsubRequests = onSnapshot(requestsQuery, (snapshot) => {
       const items: BuyerRequest[] = [];
       snapshot.forEach((requestDoc) => { const d = requestDoc.data(); items.push({ id: requestDoc.id, buyerId: String(d.buyerId ?? ''), buyerName: String(d.buyerName ?? 'Buyer'), title: String(d.title ?? ''), description: String(d.description ?? ''), category: String(d.category ?? 'Other'), serviceMode: d.serviceMode === 'online' || d.serviceMode === 'physical' ? d.serviceMode : 'both', budgetCents: typeof d.budgetCents === 'number' ? d.budgetCents : undefined, status: 'open', createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); });
       items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)); setBuyerRequests(items);
     }, (err) => handleFirestoreError(err, OperationType.LIST, 'buyerRequests'));
-    const offersQuery = query(collection(db, 'buyerRequestOffers'), or(where('buyerId', '==', firebaseUser.uid), where('sellerId', '==', firebaseUser.uid)));
+    const offersQuery = query(collection(db, 'buyerRequestOffers'), or(where('buyerId', '==', firebaseUser.uid), where('sellerId', '==', firebaseUser.uid)), orderBy('createdAt', 'desc'));
     const unsubOffers = onSnapshot(offersQuery, (snapshot) => {
       const items: BuyerRequestOffer[] = [];
       snapshot.forEach((offerDoc) => { const d = offerDoc.data(); items.push({ id: offerDoc.id, requestId: String(d.requestId ?? ''), buyerId: String(d.buyerId ?? ''), sellerId: String(d.sellerId ?? ''), sellerName: String(d.sellerName ?? 'Professional'), message: String(d.message ?? ''), priceCents: typeof d.priceCents === 'number' ? d.priceCents : undefined, createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); }); setRequestOffers(items);
@@ -748,11 +750,19 @@ function MarketplaceApp() {
     if (!target || target.providerOwnerId !== firebaseUser.uid || target.status !== 'confirmed') {
       throw new Error('Only the assigned seller can submit work for a confirmed booking.');
     }
-    await updateDoc(doc(db, 'bookings', bookingId), {
-      status: 'delivered',
-      deliverablesExpireAt: Timestamp.fromDate(expiresAt),
-      updatedAt: serverTimestamp(),
-    });
+    setBookings((prev) => prev.map((booking) => booking.id === bookingId
+      ? { ...booking, status: 'delivered', deliverablesExpireAtIso: expiresAt.toISOString() }
+      : booking));
+    try {
+      await updateDoc(doc(db, 'bookings', bookingId), {
+        status: 'delivered',
+        deliverablesExpireAt: Timestamp.fromDate(expiresAt),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      setBookings((prev) => prev.map((booking) => booking.id === bookingId ? target : booking));
+      throw error;
+    }
     const notificationId = `${bookingId}_delivered_${Date.now()}`;
     try {
       await setDoc(doc(db, 'notifications', notificationId), {
@@ -808,6 +818,8 @@ function MarketplaceApp() {
   ) => {
     const target = bookings.find((b) => b.id === bookingId);
     if (firebaseUser && target && !target.providerId.startsWith('seed_')) {
+      const previousStatus = target.status;
+      setBookings((prev) => prev.map((booking) => booking.id === bookingId ? { ...booking, status: nextStatus } : booking));
       try {
         await updateDoc(doc(db, 'bookings', bookingId), {
           status: nextStatus,
@@ -831,6 +843,7 @@ function MarketplaceApp() {
           }
         }
       } catch (err) {
+        setBookings((prev) => prev.map((booking) => booking.id === bookingId ? { ...booking, status: previousStatus } : booking));
         handleFirestoreError(err, OperationType.UPDATE, `bookings/${bookingId}`);
       }
     } else {
@@ -842,9 +855,12 @@ function MarketplaceApp() {
 
   const handleMarkNotificationRead = async (notificationId: string) => {
     if (!firebaseUser) return;
+    const previous = notifications.find((item) => item.id === notificationId)?.read ?? false;
+    setNotifications((items) => items.map((item) => item.id === notificationId ? { ...item, read: true } : item));
     try {
       await updateDoc(doc(db, 'notifications', notificationId), { read: true });
     } catch (err) {
+      setNotifications((items) => items.map((item) => item.id === notificationId ? { ...item, read: previous } : item));
       handleFirestoreError(err, OperationType.UPDATE, `notifications/${notificationId}`);
     }
   };
@@ -882,19 +898,40 @@ function MarketplaceApp() {
     if (!firebaseUser || providerId !== firebaseUser.uid) throw new Error('You can only delete your own service.');
     const confirmed = window.confirm('Delete your service listing? This cannot be undone.');
     if (!confirmed) return;
-    await deleteDoc(doc(db, 'providers', providerId));
+    const previous = firestoreProviders.find((provider) => provider.id === providerId);
+    setFirestoreProviders((items) => items.filter((provider) => provider.id !== providerId));
     setSelectedProvider((current) => current?.id === providerId ? null : current);
-    setActiveTab('directory');
+    try {
+      await deleteDoc(doc(db, 'providers', providerId));
+      setActiveTab('directory');
+    } catch (error) {
+      if (previous) setFirestoreProviders((items) => items.some((provider) => provider.id === providerId) ? items : [...items, previous]);
+      throw error;
+    }
   };
 
   const handleSetProviderActive = async (providerId: string, active: boolean) => {
     if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isActive: active, updatedAt: serverTimestamp() });
+    const previous = firestoreProviders.find((provider) => provider.id === providerId)?.isActive;
+    setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isActive: active } : provider));
+    try {
+      await updateDoc(doc(db, 'providers', providerId), { isActive: active, updatedAt: serverTimestamp() });
+    } catch (error) {
+      if (previous !== undefined) setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isActive: previous } : provider));
+      throw error;
+    }
   };
 
   const handleSetProviderVerified = async (providerId: string, verified: boolean) => {
     if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isVerified: verified, updatedAt: serverTimestamp() });
+    const previous = firestoreProviders.find((provider) => provider.id === providerId)?.isVerified;
+    setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isVerified: verified } : provider));
+    try {
+      await updateDoc(doc(db, 'providers', providerId), { isVerified: verified, updatedAt: serverTimestamp() });
+    } catch (error) {
+      if (previous !== undefined) setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isVerified: previous } : provider));
+      throw error;
+    }
   };
 
   const handleUpdateMembershipStatus = async (nextStatus: SubscriptionStatus) => {
