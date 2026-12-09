@@ -95,13 +95,19 @@
         {
           "fieldPath": "category",
           "order": "ASCENDING"
-        },
+        }
+      ]
+    },
+    {
+      "collectionGroup": "providers",
+      "queryScope": "COLLECTION",
+      "fields": [
         {
-          "fieldPath": "serviceMode",
+          "fieldPath": "isActive",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "hourlyRate",
+          "fieldPath": "serviceMode",
           "order": "ASCENDING"
         }
       ]
@@ -115,11 +121,11 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "location",
+          "fieldPath": "category",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "hourlyRate",
+          "fieldPath": "serviceMode",
           "order": "ASCENDING"
         }
       ]
