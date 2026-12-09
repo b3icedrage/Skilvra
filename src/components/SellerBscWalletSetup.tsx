@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, Wallet } from 'lucide-react';
 import { BrowserProvider } from 'ethers';
-import { connectEvmWallet, connectWalletConnectWallet, discoverEvmWallets, shortenWalletAddress, type Eip1193Provider, type WalletInfo } from '../utils/evm-wallet';
+import { connectEvmWallet, connectWalletConnectWallet, discoverEvmWallets, prepareWalletConnectWallet, shortenWalletAddress, type Eip1193Provider, type WalletInfo } from '../utils/evm-wallet';
 
 export function SellerBscWalletSetup({ getAuthToken }: { getAuthToken: () => Promise<string> }) {
   const [wallets, setWallets] = useState<WalletInfo[]>([]);
@@ -13,6 +13,7 @@ export function SellerBscWalletSetup({ getAuthToken }: { getAuthToken: () => Pro
   const [error, setError] = useState('');
   const walletConnectProjectId = (import.meta as any).env?.VITE_WALLETCONNECT_PROJECT_ID as string | undefined;
   useEffect(() => {
+    if (walletConnectProjectId) void prepareWalletConnectWallet(walletConnectProjectId).catch(() => undefined);
     let active = true;
     discoverEvmWallets().then((items) => {
       if (!active) return;

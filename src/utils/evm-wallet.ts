@@ -24,12 +24,6 @@ export interface WalletInfo {
   provider: Eip1193Provider;
 }
 
-declare global {
-  interface Window {
-    ethereum?: Eip1193Provider;
-  }
-}
-
 const BSC_CHAIN_ID = '0x38';
 const BSC_CHAIN = {
   chainId: BSC_CHAIN_ID,
@@ -62,7 +56,7 @@ export async function discoverEvmWallets(timeoutMs = 350): Promise<WalletInfo[]>
   await new Promise((resolve) => window.setTimeout(resolve, timeoutMs));
   window.removeEventListener('eip6963:announceProvider', onAnnounce);
 
-  const injected = window.ethereum;
+  const injected = (window as Window & { ethereum?: Eip1193Provider }).ethereum;
   const providers = injected?.providers?.length ? injected.providers : injected ? [injected] : [];
   providers.forEach((provider, index) => {
     const name = provider.isBinance ? 'Binance Web3 Wallet'
@@ -148,30 +142,73 @@ export function shortenWalletAddress(address: string): string {
 }
 
 
-/** Open the WalletConnect wallet chooser for external mobile wallets. */
+/** Open Reown AppKit's mobile-first wallet chooser for external wallets. */
+let reownAppKitInstance: any = null;
+let reownAppKitPromise: Promise<any> | null = null;
+
+/** Warm AppKit before the user taps so the mobile wallet handoff keeps user activation. */
+export function prepareWalletConnectWallet(projectId: string): Promise<void> {
+  if (!projectId || reownAppKitInstance) return Promise.resolve();
+  if (!reownAppKitPromise) {
+    reownAppKitPromise = (async () => {
+      const [{ createAppKit }, { EthersAdapter }, { bsc }] = await Promise.all([
+        import('@reown/appkit'),
+        import('@reown/appkit-adapter-ethers'),
+        import('@reown/appkit/networks'),
+      ]);
+      reownAppKitInstance = createAppKit({
+        adapters: [new EthersAdapter()],
+        networks: [bsc],
+        defaultNetwork: bsc,
+        projectId,
+        metadata: {
+          name: 'Skilvra',
+          description: 'Skilvra marketplace',
+          url: window.location.origin,
+          icons: [],
+        },
+        themeMode: 'dark',
+        features: { analytics: false, email: false, socials: false, swaps: false },
+      });
+    })().catch((error) => {
+      reownAppKitPromise = null;
+      throw error;
+    });
+  }
+  return reownAppKitPromise.then(() => undefined);
+}
+
 export async function connectWalletConnectWallet(projectId: string): Promise<{
   provider: Eip1193Provider;
   address: string;
   chainId: string;
 }> {
   if (!projectId) throw new Error('Wallet connections are not configured yet. Please try again later.');
-  const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
-  const walletConnect = await EthereumProvider.init({
-    projectId,
-    chains: [56],
-    optionalChains: [56],
-    showQrModal: true,
-    methods: ['eth_sendTransaction', 'personal_sign', 'eth_sign', 'eth_signTypedData', 'eth_signTypedData_v4'],
-    events: ['chainChanged', 'accountsChanged'],
-    metadata: {
-      name: 'Skilvra',
-      description: 'Skilvra marketplace',
-      url: typeof window !== 'undefined' ? window.location.origin : 'https://skilvra.vercel.app',
-      icons: [],
-    },
-  });
-  await walletConnect.connect();
-  const provider = walletConnect as unknown as Eip1193Provider;
-  const connected = await connectEvmWallet(provider);
-  return { provider, address: connected.address, chainId: connected.chainId };
+
+  // Components prewarm AppKit on mount. When ready, open() runs synchronously
+  // in the tap handler, allowing Android to launch the selected wallet app.
+  const appKit = reownAppKitInstance ?? await prepareWalletConnectWallet(projectId).then(() => reownAppKitInstance);
+  if (!appKit) throw new Error('Wallet chooser could not be initialized. Please try again.');
+
+  appKit.open({ view: 'Connect', namespace: 'eip155' });
+
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    const walletProvider = appKit.getWalletProvider?.();
+    if (walletProvider && typeof walletProvider.request === 'function') {
+      const provider = walletProvider as Eip1193Provider;
+      try {
+        const accounts = await provider.request({ method: 'eth_accounts' }) as string[];
+        if (accounts?.[0]) {
+          const connected = await connectEvmWallet(provider);
+          return { provider, address: connected.address, chainId: connected.chainId };
+        }
+      } catch {
+        // The relay/provider can appear a moment before the approved session is ready.
+      }
+    }
+    await delay(500);
+  }
+
+  try { appKit.close?.(); } catch { /* no-op */ }
+  throw new Error('Wallet connection timed out. Keep Bitcoin.com Wallet open, approve the Skilvra connection, then try again.');
 }
