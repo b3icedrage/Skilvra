@@ -1,4 +1,4 @@
-name: Deploy Firebase security rules
+name: Deploy Firebase rules and indexes
 
 on:
   # Deploy only the Firebase rules whose source changed.
@@ -9,6 +9,7 @@ on:
       - 'firestore.rules'
       - 'storage.rules'
       - 'firebase.json'
+      - 'firestore.indexes.json'
       - '.github/workflows/firebase-rules.yml'
   workflow_dispatch:
 
@@ -37,7 +38,7 @@ jobs:
           fi
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
-      - name: Deploy changed Firebase rules only
+      - name: Deploy changed Firebase rules and indexes
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           BEFORE_SHA: ${{ github.event.before }}
@@ -46,7 +47,7 @@ jobs:
           PROJECT_ID="${FIREBASE_PROJECT_ID:-getrich1-bde92}"
           TARGETS=()
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            TARGETS+=("firestore:rules")
+            TARGETS+=("firestore:rules" "firestore:indexes")
           else
             CHANGED="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")"
             echo "$CHANGED"
@@ -56,8 +57,11 @@ jobs:
             if echo "$CHANGED" | grep -qx 'storage.rules'; then
               TARGETS+=("storage")
             fi
+            if echo "$CHANGED" | grep -qx 'firestore.indexes.json'; then
+              TARGETS+=("firestore:indexes")
+            fi
             if echo "$CHANGED" | grep -qx 'firebase.json'; then
-              TARGETS+=("firestore:rules" "storage")
+              TARGETS+=("firestore:rules" "firestore:indexes" "storage")
             fi
           fi
           if [ "${#TARGETS[@]}" -eq 0 ]; then
