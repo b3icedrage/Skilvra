@@ -21,8 +21,9 @@ export default async function handler(req: any, res: any) {
 
     // Validate identifiers before constructing a single PostgREST OR expression.
     for (const file of files) {
-      if (!SAFE_ID.test(String(file.booking_id)) || !SAFE_ID.test(String(file.file_id))) {
-        throw new Error('Expired deliverable contains an invalid identifier; cleanup stopped safely.');
+      if (!SAFE_ID.test(String(file.booking_id)) || !SAFE_ID.test(String(file.file_id)) ||
+          typeof file.storage_path !== 'string' || !file.storage_path.trim()) {
+        throw new Error('Expired deliverable contains an invalid identifier or storage path; cleanup stopped safely.');
       }
     }
 
