@@ -204,13 +204,13 @@ export async function connectWalletConnectWallet(projectId: string): Promise<{
     if (walletProvider && typeof walletProvider.request === 'function') {
       const provider = walletProvider as Eip1193Provider;
       try {
-        const connected = await connectEvmWallet(provider);
-        return { provider, address: connected.address, chainId: connected.chainId };
-      } catch (error) {
-        const code = (error as { code?: number })?.code;
-        if (code === 4001) throw new Error('Connection was declined in your wallet. Tap Choose wallet to try again.');
-        // Provider can appear just before the WalletConnect session is ready.
-        if (attempt === 239) throw error;
+        const accounts = await provider.request({ method: 'eth_accounts' }) as string[];
+        if (accounts?.[0]) {
+          const connected = await connectEvmWallet(provider);
+          return { provider, address: connected.address, chainId: connected.chainId };
+        }
+      } catch {
+        // The relay/provider can appear a moment before the approved session is ready.
       }
     }
     await delay(500);
