@@ -181,6 +181,8 @@ export function ProviderDetailModal({
                 <img
                   src={provider.avatarUrl}
                   alt={provider.fullName}
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setImgError(true)}
                   className="w-16 h-16 rounded-lg object-cover border border-white/10 shrink-0"
