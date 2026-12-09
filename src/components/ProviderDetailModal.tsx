@@ -179,6 +179,8 @@ export function ProviderDetailModal({
             <div className="flex items-start gap-4">
               {provider.avatarUrl && !imgError ? (
                 <img
+            loading="lazy"
+            decoding="async"
                   src={provider.avatarUrl}
                   alt={provider.fullName}
                   referrerPolicy="no-referrer"
