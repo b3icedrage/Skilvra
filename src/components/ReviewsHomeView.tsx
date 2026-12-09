@@ -49,7 +49,7 @@ export function ReviewsHomeView({ reviews, onExplore }: ReviewsHomeViewProps) {
               <article key={review.id} className="rounded-2xl border border-white/10 bg-[#142329] p-4 shadow-lg shadow-black/10 sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
-                    {review.reviewerAvatar ? <img src={review.reviewerAvatar} alt="" className="h-11 w-11 rounded-full object-cover" /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25423D] text-sm font-bold text-emerald-200">{initials(review.reviewerName)}</span>}
+                    {review.reviewerAvatar ? <img src={review.reviewerAvatar} alt="" loading="lazy" decoding="async" className="h-11 w-11 rounded-full object-cover" /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25423D] text-sm font-bold text-emerald-200">{initials(review.reviewerName)}</span>}
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-white">{review.reviewerName}</p>
                       <p className="text-xs text-[#91A6A1]">{formatDate(review.createdAt)}</p>
@@ -61,7 +61,7 @@ export function ReviewsHomeView({ reviews, onExplore }: ReviewsHomeViewProps) {
                 </div>
                 <p className="mt-4 text-sm leading-7 text-[#E2EBE8]">“{review.comment}”</p>
                 <div className="mt-4 flex items-center gap-3 border-t border-white/[0.07] pt-3">
-                  {review.providerAvatar ? <img src={review.providerAvatar} alt="" className="h-8 w-8 rounded-lg object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#20363A] text-emerald-300"><MessageSquareQuote className="h-4 w-4" /></span>}
+                  {review.providerAvatar ? <img src={review.providerAvatar} alt="" loading="lazy" decoding="async" className="h-8 w-8 rounded-lg object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#20363A] text-emerald-300"><MessageSquareQuote className="h-4 w-4" /></span>}
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-white">{review.providerName}</p>
                     {review.providerHeadline && <p className="truncate text-[11px] text-[#91A6A1]">{review.providerHeadline}</p>}
