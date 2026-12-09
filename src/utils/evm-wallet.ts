@@ -143,17 +143,12 @@ export function shortenWalletAddress(address: string): string {
 
 
 /** Open Reown AppKit's mobile-first wallet chooser for external wallets. */
+let reownAppKitInstance: any = null;
 let reownAppKitPromise: Promise<any> | null = null;
 
-export async function connectWalletConnectWallet(projectId: string): Promise<{
-  provider: Eip1193Provider;
-  address: string;
-  chainId: string;
-}> {
-  if (!projectId) throw new Error('Wallet connections are not configured yet. Please try again later.');
-
-  // Initialise AppKit once per page. Unlike the legacy QR-only provider modal,
-  // AppKit handles mobile wallet universal links and returns the session provider.
+/** Warm AppKit before the user taps so the mobile wallet handoff keeps user activation. */
+export function prepareWalletConnectWallet(projectId: string): Promise<void> {
+  if (!projectId || reownAppKitInstance) return Promise.resolve();
   if (!reownAppKitPromise) {
     reownAppKitPromise = (async () => {
       const [{ createAppKit }, { EthersAdapter }, { bsc }] = await Promise.all([
@@ -161,7 +156,7 @@ export async function connectWalletConnectWallet(projectId: string): Promise<{
         import('@reown/appkit-adapter-ethers'),
         import('@reown/appkit/networks'),
       ]);
-      return createAppKit({
+      reownAppKitInstance = createAppKit({
         adapters: [new EthersAdapter()],
         networks: [bsc],
         defaultNetwork: bsc,
@@ -173,26 +168,30 @@ export async function connectWalletConnectWallet(projectId: string): Promise<{
           icons: [],
         },
         themeMode: 'dark',
-        features: {
-          analytics: false,
-          email: false,
-          socials: false,
-          swaps: false,
-        },
+        features: { analytics: false, email: false, socials: false, swaps: false },
       });
     })().catch((error) => {
       reownAppKitPromise = null;
       throw error;
     });
   }
+  return reownAppKitPromise.then(() => undefined);
+}
 
-  const appKit = await reownAppKitPromise;
-  // Opening the connect view from the user's tap preserves the mobile
-  // browser's user-activation context for wallet-app handoff.
+export async function connectWalletConnectWallet(projectId: string): Promise<{
+  provider: Eip1193Provider;
+  address: string;
+  chainId: string;
+}> {
+  if (!projectId) throw new Error('Wallet connections are not configured yet. Please try again later.');
+
+  // Components prewarm AppKit on mount. When ready, open() runs synchronously
+  // in the tap handler, allowing Android to launch the selected wallet app.
+  const appKit = reownAppKitInstance ?? await prepareWalletConnectWallet(projectId).then(() => reownAppKitInstance);
+  if (!appKit) throw new Error('Wallet chooser could not be initialized. Please try again.');
+
   appKit.open({ view: 'Connect', namespace: 'eip155' });
 
-  // Wait for the user to approve in Bitcoin.com Wallet (or another wallet).
-  // A finite timeout prevents the page from remaining in an endless spinner.
   for (let attempt = 0; attempt < 240; attempt += 1) {
     const walletProvider = appKit.getWalletProvider?.();
     if (walletProvider && typeof walletProvider.request === 'function') {
