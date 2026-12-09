@@ -205,9 +205,18 @@ function MarketplaceApp() {
 
   // Subscribe to public active Firestore providers
   useEffect(() => {
+    const providers = collection(db, 'providers');
+    // Apply structured filters in Firestore so the client does not download the
+    // entire public provider catalogue for category / service-mode browsing.
     const providersQuery = isAdmin
-      ? collection(db, 'providers')
-      : query(collection(db, 'providers'), where('isActive', '==', true));
+      ? providers
+      : filters.category !== 'All' && filters.serviceMode !== 'all'
+        ? query(providers, where('isActive', '==', true), where('category', '==', filters.category), where('serviceMode', '==', filters.serviceMode))
+        : filters.category !== 'All'
+          ? query(providers, where('isActive', '==', true), where('category', '==', filters.category))
+          : filters.serviceMode !== 'all'
+            ? query(providers, where('isActive', '==', true), where('serviceMode', '==', filters.serviceMode))
+            : query(providers, where('isActive', '==', true));
     const unsub = onSnapshot(
       providersQuery,
       (snapshot) => {
@@ -245,7 +254,7 @@ function MarketplaceApp() {
       }
     );
     return () => unsub();
-  }, [isAdmin]);
+  }, [isAdmin, filters.category, filters.serviceMode]);
 
   // Public customer reviews power the home feed. Only real Firestore review records are shown.
   useEffect(() => {
