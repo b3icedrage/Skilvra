@@ -750,11 +750,19 @@ function MarketplaceApp() {
     if (!target || target.providerOwnerId !== firebaseUser.uid || target.status !== 'confirmed') {
       throw new Error('Only the assigned seller can submit work for a confirmed booking.');
     }
-    await updateDoc(doc(db, 'bookings', bookingId), {
-      status: 'delivered',
-      deliverablesExpireAt: Timestamp.fromDate(expiresAt),
-      updatedAt: serverTimestamp(),
-    });
+    setBookings((prev) => prev.map((booking) => booking.id === bookingId
+      ? { ...booking, status: 'delivered', deliverablesExpireAtIso: expiresAt.toISOString() }
+      : booking));
+    try {
+      await updateDoc(doc(db, 'bookings', bookingId), {
+        status: 'delivered',
+        deliverablesExpireAt: Timestamp.fromDate(expiresAt),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      setBookings((prev) => prev.map((booking) => booking.id === bookingId ? target : booking));
+      throw error;
+    }
     const notificationId = `${bookingId}_delivered_${Date.now()}`;
     try {
       await setDoc(doc(db, 'notifications', notificationId), {
@@ -890,19 +898,40 @@ function MarketplaceApp() {
     if (!firebaseUser || providerId !== firebaseUser.uid) throw new Error('You can only delete your own service.');
     const confirmed = window.confirm('Delete your service listing? This cannot be undone.');
     if (!confirmed) return;
-    await deleteDoc(doc(db, 'providers', providerId));
+    const previous = firestoreProviders.find((provider) => provider.id === providerId);
+    setFirestoreProviders((items) => items.filter((provider) => provider.id !== providerId));
     setSelectedProvider((current) => current?.id === providerId ? null : current);
-    setActiveTab('directory');
+    try {
+      await deleteDoc(doc(db, 'providers', providerId));
+      setActiveTab('directory');
+    } catch (error) {
+      if (previous) setFirestoreProviders((items) => items.some((provider) => provider.id === providerId) ? items : [...items, previous]);
+      throw error;
+    }
   };
 
   const handleSetProviderActive = async (providerId: string, active: boolean) => {
     if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isActive: active, updatedAt: serverTimestamp() });
+    const previous = firestoreProviders.find((provider) => provider.id === providerId)?.isActive;
+    setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isActive: active } : provider));
+    try {
+      await updateDoc(doc(db, 'providers', providerId), { isActive: active, updatedAt: serverTimestamp() });
+    } catch (error) {
+      if (previous !== undefined) setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isActive: previous } : provider));
+      throw error;
+    }
   };
 
   const handleSetProviderVerified = async (providerId: string, verified: boolean) => {
     if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isVerified: verified, updatedAt: serverTimestamp() });
+    const previous = firestoreProviders.find((provider) => provider.id === providerId)?.isVerified;
+    setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isVerified: verified } : provider));
+    try {
+      await updateDoc(doc(db, 'providers', providerId), { isVerified: verified, updatedAt: serverTimestamp() });
+    } catch (error) {
+      if (previous !== undefined) setFirestoreProviders((items) => items.map((provider) => provider.id === providerId ? { ...provider, isVerified: previous } : provider));
+      throw error;
+    }
   };
 
   const handleUpdateMembershipStatus = async (nextStatus: SubscriptionStatus) => {
