@@ -155,7 +155,7 @@ export function DiscoveryFeed({ providers, filteredProviders, reviews, filters, 
                   {review && <p className="mt-2 text-[11px] font-medium text-slate-400 md:text-slate-300">— {review.reviewerName}</p>}
                 </div>
                 <div className="flex items-center gap-3 px-4 pb-2 pt-4">
-                  {provider.avatarUrl ? <img src={provider.avatarUrl} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover md:h-14 md:w-14" /> : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-sm font-bold text-indigo-200 md:bg-slate-100 md:text-slate-600 md:h-14 md:w-14">{initials(provider.fullName)}</span>}
+                  {provider.avatarUrl ? <img src={provider.avatarUrl} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl object-cover md:h-14 md:w-14" /> : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-sm font-bold text-indigo-200 md:bg-slate-100 md:text-slate-600 md:h-14 md:w-14">{initials(provider.fullName)}</span>}
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-1.5">
                       <span className="truncate text-sm font-bold text-white md:text-slate-950">{provider.fullName}</span>
