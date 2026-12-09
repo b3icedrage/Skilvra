@@ -148,30 +148,74 @@ export function shortenWalletAddress(address: string): string {
 }
 
 
-/** Open the WalletConnect wallet chooser for external mobile wallets. */
+/** Open Reown AppKit's mobile-first wallet chooser for external wallets. */
+let reownAppKitPromise: Promise<any> | null = null;
+
 export async function connectWalletConnectWallet(projectId: string): Promise<{
   provider: Eip1193Provider;
   address: string;
   chainId: string;
 }> {
   if (!projectId) throw new Error('Wallet connections are not configured yet. Please try again later.');
-  const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
-  const walletConnect = await EthereumProvider.init({
-    projectId,
-    chains: [56],
-    optionalChains: [56],
-    showQrModal: true,
-    methods: ['eth_sendTransaction', 'personal_sign', 'eth_sign', 'eth_signTypedData', 'eth_signTypedData_v4'],
-    events: ['chainChanged', 'accountsChanged'],
-    metadata: {
-      name: 'Skilvra',
-      description: 'Skilvra marketplace',
-      url: typeof window !== 'undefined' ? window.location.origin : 'https://skilvra.vercel.app',
-      icons: [],
-    },
-  });
-  await walletConnect.connect();
-  const provider = walletConnect as unknown as Eip1193Provider;
-  const connected = await connectEvmWallet(provider);
-  return { provider, address: connected.address, chainId: connected.chainId };
+
+  // Initialise AppKit once per page. Unlike the legacy QR-only provider modal,
+  // AppKit handles mobile wallet universal links and returns the session provider.
+  if (!reownAppKitPromise) {
+    reownAppKitPromise = (async () => {
+      const [{ createAppKit }, { EthersAdapter }, { bsc }] = await Promise.all([
+        import('@reown/appkit'),
+        import('@reown/appkit-adapter-ethers'),
+        import('@reown/appkit/networks'),
+      ]);
+      return createAppKit({
+        adapters: [new EthersAdapter()],
+        networks: [bsc],
+        defaultNetwork: bsc,
+        projectId,
+        metadata: {
+          name: 'Skilvra',
+          description: 'Skilvra marketplace',
+          url: window.location.origin,
+          icons: [],
+        },
+        themeMode: 'dark',
+        features: {
+          analytics: false,
+          email: false,
+          socials: false,
+          swaps: false,
+        },
+      });
+    })().catch((error) => {
+      reownAppKitPromise = null;
+      throw error;
+    });
+  }
+
+  const appKit = await reownAppKitPromise;
+  // Opening the connect view from the user's tap preserves the mobile
+  // browser's user-activation context for wallet-app handoff.
+  appKit.open({ view: 'Connect', namespace: 'eip155' });
+
+  // Wait for the user to approve in Bitcoin.com Wallet (or another wallet).
+  // A finite timeout prevents the page from remaining in an endless spinner.
+  for (let attempt = 0; attempt < 240; attempt += 1) {
+    const walletProvider = appKit.getWalletProvider?.();
+    if (walletProvider && typeof walletProvider.request === 'function') {
+      const provider = walletProvider as Eip1193Provider;
+      try {
+        const connected = await connectEvmWallet(provider);
+        return { provider, address: connected.address, chainId: connected.chainId };
+      } catch (error) {
+        const code = (error as { code?: number })?.code;
+        if (code === 4001) throw new Error('Connection was declined in your wallet. Tap Choose wallet to try again.');
+        // Provider can appear just before the WalletConnect session is ready.
+        if (attempt === 239) throw error;
+      }
+    }
+    await delay(500);
+  }
+
+  try { appKit.close?.(); } catch { /* no-op */ }
+  throw new Error('Wallet connection timed out. Keep Bitcoin.com Wallet open, approve the Skilvra connection, then try again.');
 }
