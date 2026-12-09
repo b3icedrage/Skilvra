@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserProvider, Contract, formatUnits } from 'ethers';
 import { CheckCircle2, Loader2, Wallet, X } from 'lucide-react';
-import { discoverEvmWallets, connectEvmWallet, connectWalletConnectWallet, shortenWalletAddress, type Eip1193Provider, type WalletInfo } from '../utils/evm-wallet';
+import { discoverEvmWallets, connectEvmWallet, connectWalletConnectWallet, prepareWalletConnectWallet, shortenWalletAddress, type Eip1193Provider, type WalletInfo } from '../utils/evm-wallet';
 import type { ServiceBooking } from '../utils/marketplace';
 
 const TOKEN_ABI = [
@@ -38,6 +38,7 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
   const walletConnectProjectId = (import.meta as any).env?.VITE_WALLETCONNECT_PROJECT_ID as string | undefined;
 
   useEffect(() => {
+    if (walletConnectProjectId) void prepareWalletConnectWallet(walletConnectProjectId).catch(() => undefined);
     let active = true;
     discoverEvmWallets().then((items) => {
       if (!active) return;
