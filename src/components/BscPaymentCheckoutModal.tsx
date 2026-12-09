@@ -63,11 +63,18 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
 
   const connectWalletConnect = async () => {
     if (!walletConnectProjectId) {
-      throw new Error('Wallet connections are temporarily unavailable. Please try again later.');
+      setError('Wallet connections are temporarily unavailable. Please try again later.');
+      return;
     }
-    const result = await connectWalletConnectWallet(walletConnectProjectId);
-    setProvider(result.provider);
-    setAddress(result.address);
+    setBusy(true);
+    setError('');
+    try {
+      const result = await connectWalletConnectWallet(walletConnectProjectId);
+      setProvider(result.provider);
+      setAddress(result.address);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const connect = async () => {
@@ -154,7 +161,7 @@ export function BscPaymentCheckoutModal({ booking, getAuthToken, onClose, onPaid
           </div> : <p className="mt-2 text-xs text-slate-400">The server will calculate your exact amount and fee before the wallet asks you to approve payment.</p>}
         </div>
         {!address ? <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy || !walletConnectProjectId} onClick={() => void connectWalletConnect().catch((e) => setError(e instanceof Error ? e.message : 'Wallet connection failed.'))} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"><Wallet className="h-4 w-4"/>Choose wallet</button>
+          <button type="button" disabled={busy || !walletConnectProjectId} onClick={() => void connectWalletConnect().catch((e) => setError(e instanceof Error ? e.message : 'Wallet connection failed.'))} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"><Wallet className="h-4 w-4"/>Connect wallet</button>
           {wallets.length > 0 && <button type="button" disabled={busy} onClick={() => void connect().catch((e) => setError(e instanceof Error ? e.message : 'Browser wallet connection failed.'))} className="w-full rounded-lg border border-white/15 px-4 py-3 text-sm font-semibold text-slate-200 disabled:opacity-50">Use wallet in this browser</button>}
           <p className="w-full text-xs text-slate-400">Choose Wallet opens a secure wallet list for Bitcoin.com Wallet and other compatible apps. You will review any connection request in your wallet.</p>
         </div> : <p className="rounded-lg bg-emerald-500/10 p-3 text-xs text-emerald-200"><CheckCircle2 className="mr-2 inline h-4 w-4"/>Connected: {shortenWalletAddress(address)} · BNB Smart Chain</p>}
