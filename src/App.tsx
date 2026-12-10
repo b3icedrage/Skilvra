@@ -775,30 +775,30 @@ function MarketplaceApp() {
   const handleRetryPayout = async (bookingId: string) => {
     if (!firebaseUser) throw new Error('Sign in as the seller to retry payout.');
     const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/whop/payout/retry', {
+    const response = await fetch('/api/nowpayments/payout/retry', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ bookingId }),
     });
     const result = await response.json().catch(() => ({})) as { status?: string; error?: string; reason?: string };
     if (!response.ok) throw new Error(result.error || result.reason || 'Payout retry failed.');
-    if (result.status === 'paid') window.alert('Whop confirmed the seller transfer.');
+    if (result.status === 'paid') window.alert('NOWPayments confirmed the seller payout.');
     else window.alert(result.reason || 'Payout status: ' + (result.status || 'processing'));
   };
 
-  const handleApproveAndPay = async (bookingId: string) => {
+  const handleApproveAndPay = async (bookingId: string, payCurrency: string) => {
     if (!firebaseUser) {
       setSignInModalOpen(true);
       return;
     }
     const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/whop/booking-checkout', {
+    const response = await fetch('/api/nowpayments/booking-checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ bookingId }),
+      body: JSON.stringify({ bookingId, payCurrency }),
     });
     const data = await response.json().catch(() => ({})) as { checkoutUrl?: string; error?: string };
-    if (!response.ok || !data.checkoutUrl) throw new Error(data.error || 'Could not start Whop checkout.');
+    if (!response.ok || !data.checkoutUrl) throw new Error(data.error || 'Could not start NOWPayments checkout.');
     window.location.assign(data.checkoutUrl);
   };
 
@@ -972,11 +972,6 @@ function MarketplaceApp() {
             onSellerDelivered={handleSellerDelivered}
             onApproveAndPay={handleApproveAndPay}
             onRetryPayout={handleRetryPayout}
-            getAuthToken={async () => {
-              if (!firebaseUser) throw new Error('Sign in before making a crypto payment.');
-              return firebaseUser.getIdToken();
-            }}
-            isSeller={userRole === 'seller'}
             onExploreDirectory={() => setActiveTab('directory')}
           />
         )}
