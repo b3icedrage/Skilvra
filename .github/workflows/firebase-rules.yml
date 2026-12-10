@@ -53,6 +53,7 @@ jobs:
             console.log('Credential client_email:', account.client_email || 'MISSING');
             console.log('Credential project_id:', account.project_id || 'MISSING');
             console.log('FIREBASE_PROJECT_ID secret:', process.env.FIREBASE_PROJECT_ID || 'MISSING');
+            console.log('Project ID matches credential:', process.env.FIREBASE_PROJECT_ID === account.project_id ? 'YES' : 'NO');
           } catch {
             console.log('Credential JSON: INVALID');
             process.exit(1);
