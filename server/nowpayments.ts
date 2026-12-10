@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-const API_BASE = process.env.NOWPAYMENTS_MODE === 'live' ? 'https://api.nowpayments.io/v1' : 'https://api.sandbox.nowpayments.io/v1';
+const API_BASE = process.env.NOWPAYMENTS_MODE === 'live' ? 'https://api.nowpayments.io/v1' : 'https://api-sandbox.nowpayments.io/v1';
 export class PayoutSubmissionUncertainError extends Error { constructor(message:string){super(message);this.name='PayoutSubmissionUncertainError';} }
 export function isNowPaymentsConfigured() { return Boolean(process.env.NOWPAYMENTS_API_KEY?.trim() && process.env.NOWPAYMENTS_IPN_SECRET?.trim()); }
 function apiKey() { const value = process.env.NOWPAYMENTS_API_KEY?.trim(); if (!value) throw new Error('NOWPAYMENTS_API_KEY is not configured.'); return value; }
