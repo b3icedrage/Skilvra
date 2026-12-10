@@ -61,7 +61,7 @@ export function AccountDrawer({ open, user, displayName, planId, isAdmin = false
             <button onClick={() => navigate('subscriptions')} className="mt-2 inline-flex items-center text-xs font-semibold text-indigo-700">View plans <ChevronRight className="h-3.5 w-3.5" /></button>
           </div>
           <nav className="space-y-1 px-2 py-4">
-            <button onClick={() => navigate('profile')} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-indigo-700 hover:bg-indigo-50"><UserRoundPen className="h-5 w-5" />Profile &amp; Account Type</button>
+            <button onClick={() => navigate('profile')} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-indigo-700 hover:bg-indigo-50"><UserRoundPen className="h-5 w-5" />Profile Settings</button>
             <button onClick={() => navigate('bookings')} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"><CalendarDays className="h-5 w-5 text-slate-500" />My Bookings</button>
             {isSeller && <button onClick={() => navigate('payouts')} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"><Wallet className="h-5 w-5 text-slate-500" />Provider Studio &amp; Payouts</button>}
             <button onClick={() => navigate('legal')} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"><FileText className="h-5 w-5 text-slate-500" />Legal &amp; Payment Policy</button>
