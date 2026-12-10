@@ -30,8 +30,18 @@ export async function assertSupportedStablecoin(currency:string) {
  const available=await getSupportedCurrencies(); if(!available.some(x=>x.currency===normalized)) throw new Error('That currency/network is not enabled for your NOWPayments merchant account.');
  return normalized;
 }
+async function assertPaymentEstimate(priceAmount:number,payCurrency:string) {
+ if(!Number.isFinite(priceAmount)||priceAmount<=0) throw new Error('Invalid booking payment amount.');
+ // Estimate direction is fiat USD -> selected crypto network, never crypto -> USD.
+ const amount=(priceAmount/100).toFixed(2);
+ const estimate=await npRequest(`/estimate?amount=${encodeURIComponent(amount)}&currency_from=usd&currency_to=${encodeURIComponent(payCurrency)}`);
+ const estimated=Number(estimate.estimated_amount??estimate.amount);
+ if(!Number.isFinite(estimated)||estimated<=0) throw new Error(`NOWPayments could not estimate USD to ${payCurrency.toUpperCase()}. Ask the seller to select another enabled USDT/USDC network.`);
+ return estimated;
+}
 export async function createInvoice(input:{priceAmount:number;orderId:string;description:string;payCurrency:string;callbackUrl:string;successUrl:string;cancelUrl:string}) {
  const payCurrency=await assertSupportedStablecoin(input.payCurrency);
+ await assertPaymentEstimate(input.priceAmount,payCurrency);
  return npRequest('/invoice',{method:'POST',body:JSON.stringify({price_amount:(input.priceAmount/100).toFixed(2),price_currency:'usd',pay_currency:payCurrency,order_id:input.orderId,order_description:input.description.slice(0,120),ipn_callback_url:input.callbackUrl,success_url:input.successUrl,cancel_url:input.cancelUrl,is_fixed_rate:true,is_fee_paid_by_user:true})});
 }
 function sortObject(value:any):any { if(Array.isArray(value)) return value.map(sortObject); if(!value||typeof value!=='object') return value; return Object.keys(value).sort().reduce((out:Record<string,any>,key)=>{out[key]=sortObject(value[key]);return out;},{}); }
