@@ -141,7 +141,7 @@ service cloud.firestore {
         'serviceMode', 'scheduledDate', 'timeSlot', 'durationHours', 'taskSummary',
         'locationDetail', 'subtotalCents', 'platformFeeCents', 'totalCents',
         'whopCheckoutId', 'paymentStatus', 'status', 'createdAt', 'updatedAt', 'clientEmail',
-        'deliverablesExpireAt', 'payoutStatus', 'whopPaymentId', 'whopCheckoutUrl', 'payoutTransferId'
+        'deliverablesExpireAt', 'buyerConfirmedAt', 'payoutStatus', 'whopPaymentId', 'whopCheckoutUrl', 'payoutTransferId'
       ])
       && isValidId(data.id)
       && isValidId(data.clientId)
@@ -165,6 +165,7 @@ service cloud.firestore {
       && data.createdAt is timestamp
       && data.updatedAt is timestamp
       && (!data.keys().hasAny(['deliverablesExpireAt']) || data.deliverablesExpireAt is timestamp)
+      && (!data.keys().hasAny(['buyerConfirmedAt']) || data.buyerConfirmedAt is timestamp)
       && (!data.keys().hasAny(['payoutStatus']) || data.payoutStatus in ['not_ready', 'pending', 'processing', 'paid', 'failed'])
       && (!data.keys().hasAny(['whopPaymentId']) || (data.whopPaymentId is string && data.whopPaymentId.size() <= 128))
       && (!data.keys().hasAny(['whopCheckoutUrl']) || (data.whopCheckoutUrl is string && data.whopCheckoutUrl.size() <= 1000))
@@ -328,6 +329,15 @@ service cloud.firestore {
             && existing().providerOwnerId == request.auth.uid
             && incoming().status in ['confirmed', 'cancelled']
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().updatedAt == request.time
+          ) ||
+          (
+            existing().status == 'delivered'
+            && existing().clientId == request.auth.uid
+            && existing().paymentStatus == 'paid'
+            && incoming().status == 'completed'
+            && incoming().buyerConfirmedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerConfirmedAt', 'updatedAt'])
             && incoming().updatedAt == request.time
           ) ||
           (
