@@ -35,7 +35,7 @@ export function Header({ activeTab, onNavigate, isSignedIn, hasProfile, isSeller
       <header className="sticky top-0 z-40 hidden border-b border-white/10 bg-[#0B0F19]/95 text-[#F8FAFC] backdrop-blur-xl md:block">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-6">
           <button type="button" onClick={() => onNavigate('home')} className="flex shrink-0 items-center gap-2" aria-label="Skilvra home">
-            <img src="/skilvra-logo.jpg" alt="Skilvra" className="h-9 w-9 rounded-xl object-cover" />
+            <img src="/skilvra-logo.jpg?v=20261210" alt="Skilvra" className="h-9 w-9 rounded-xl object-cover" />
             <span className="text-xl font-extrabold tracking-tight text-white">Skilvra</span>
           </button>
           <div className="flex items-center rounded-full bg-[#151C2C] p-1">
