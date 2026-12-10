@@ -30,7 +30,7 @@ export default async function handler(req:any,res:any) {
   const pricing=calculateBookingPricing(Number(provider.hourlyRate),Number(booking.durationHours),plan);
   if(Number(booking.subtotalCents)!==pricing.subtotalCents) return res.status(409).json({error:'Seller rate changed. Please create a new booking.'});
   const appUrl=(process.env.APP_URL?.trim()||`${req.protocol}://${req.headers.host}`).replace(/\/$/,'');
-  const invoice=await createInvoice({priceAmount:pricing.totalCents,orderId:bookingId,description:`Oryveka service booking ${bookingId}`,payCurrency,callbackUrl:`${appUrl}/api/nowpayments/webhook`,successUrl:`${appUrl}/?payment=success&booking_id=${encodeURIComponent(bookingId)}`,cancelUrl:`${appUrl}/?payment=cancelled&booking_id=${encodeURIComponent(bookingId)}`});
+  const invoice=await createInvoice({priceAmount:pricing.totalCents,orderId:bookingId,description:`Skilvra service booking ${bookingId}`,payCurrency,callbackUrl:`${appUrl}/api/nowpayments/webhook`,successUrl:`${appUrl}/?payment=success&booking_id=${encodeURIComponent(bookingId)}`,cancelUrl:`${appUrl}/?payment=cancelled&booking_id=${encodeURIComponent(bookingId)}`});
   const invoiceId=String(invoice.id??''),invoiceUrl=String(invoice.invoice_url??'');
   if(!invoiceId||!invoiceUrl||!/^https:\/\//i.test(invoiceUrl)) throw new Error('NOWPayments did not return a valid hosted invoice URL.');
   await bookingRef.update({subtotalCents:pricing.subtotalCents,platformFeeCents:pricing.platformFeeCents,totalCents:pricing.totalCents,sellerPlanId:plan,feeRatePercent:pricing.feeRatePercent,paymentProvider:'nowpayments',nowPaymentsInvoiceId:invoiceId,nowPaymentsInvoiceUrl:invoiceUrl,nowPaymentsPayCurrency:payCurrency.toLowerCase(),payoutStatus:'pending',updatedAt:new Date()});
