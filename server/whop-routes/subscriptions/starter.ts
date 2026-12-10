@@ -8,10 +8,6 @@ export default async function handler(req: any, res: any) {
   try {
     const user = await verifyFirebaseRequest(req);
     const db = adminDb();
-    const userSnap = await db.collection('users').doc(user.uid).get();
-    if (!userSnap.exists || userSnap.data()?.role !== 'seller') {
-      return res.status(403).json({ error: 'Starter seller plan is available to seller accounts only.' });
-    }
     const existingSub = await db.collection('subscriptions').doc(user.uid).get();
     const existingData = existingSub.data();
     if (existingSub.exists && existingData?.planId !== 'starter' &&

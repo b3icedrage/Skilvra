@@ -4,9 +4,12 @@ type Handler = (req: any, res: any) => any;
 type RouteLoader = () => Promise<{ default: Handler }>;
 
 const routes: Record<string, RouteLoader> = {
-  'crypto/seller-wallet': () => import('../server/routes/crypto-seller-wallet.js'),
-  'crypto/booking-payment-intent': () => import('../server/routes/crypto-booking-payment-intent.js'),
-  'crypto/verify-booking-payment': () => import('../server/routes/crypto-verify-booking-payment.js'),
+  'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
+  'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
+  'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
+  'nowpayments/payout/retry': () => import('../server/nowpayments-routes/payout-retry.js'),
+  'nowpayments/seller/wallet': () => import('../server/nowpayments-routes/seller-wallet.js'),
+  'cron/nowpayments-payouts': () => import('../server/nowpayments-routes/payout-worker.js'),
   'bookings/confirm-deliverable-access': () => import('../server/routes/confirm-deliverable-access.js'),
   'bookings/download-deliverable': () => import('../server/routes/download-deliverable.js'),
   'bookings/prepare-upload': () => import('../server/routes/prepare-upload.js'),
@@ -16,13 +19,7 @@ const routes: Record<string, RouteLoader> = {
   'service-page': () => import('../server/routes/service-page.js'),
   'sitemap': () => import('../server/routes/sitemap.js'),
   'whop/config': () => import('../server/routes/whop-config.js'),
-  'whop/booking-checkout': () => import('../server/whop-routes/booking-checkout.js'),
   'whop/checkout': () => import('../server/whop-routes/checkout.js'),
-  'whop/payout/retry': () => import('../server/whop-routes/payout/retry.js'),
-  'whop/seller/onboard': () => import('../server/whop-routes/seller/onboard.js'),
-  'whop/seller/status': () => import('../server/whop-routes/seller/status.js'),
-  'whop/seller/token': () => import('../server/whop-routes/seller/token.js'),
-  'whop/seller/withdrawal': () => import('../server/whop-routes/seller/withdrawal.js'),
   'whop/subscriptions/checkout': () => import('../server/whop-routes/subscriptions/checkout.js'),
   'whop/subscriptions/starter': () => import('../server/whop-routes/subscriptions/starter.js'),
   'whop/subscriptions/sync-provider': () => import('../server/whop-routes/subscriptions/sync-provider.js'),
@@ -74,7 +71,7 @@ export default async function handler(req: any, res: any) {
   const loader = routes[key];
   if (!loader) return res.status(404).json({ error: 'API route not found.' });
 
-  if (key !== 'whop/webhook') {
+  if (key !== 'whop/webhook' && key !== 'nowpayments/webhook') {
     try { await parseJsonBody(req); }
     catch { return res.status(400).json({ error: 'Invalid JSON request body.' }); }
   }

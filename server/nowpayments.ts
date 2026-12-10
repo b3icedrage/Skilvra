@@ -1,0 +1,72 @@
+import crypto from 'node:crypto';
+const API_BASE = process.env.NOWPAYMENTS_MODE === 'live' ? 'https://api.nowpayments.io/v1' : 'https://api-sandbox.nowpayments.io/v1';
+export class PayoutSubmissionUncertainError extends Error { constructor(message:string){super(message);this.name='PayoutSubmissionUncertainError';} }
+export function isNowPaymentsConfigured() { return Boolean(process.env.NOWPAYMENTS_API_KEY?.trim() && process.env.NOWPAYMENTS_IPN_SECRET?.trim()); }
+function apiKey() { const value = process.env.NOWPAYMENTS_API_KEY?.trim(); if (!value) throw new Error('NOWPAYMENTS_API_KEY is not configured.'); return value; }
+async function npRequest(path: string, init: RequestInit = {}) {
+ const response = await fetch(`${API_BASE}${path}`, { ...init, headers: { 'x-api-key': apiKey(), ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
+ const body = await response.json().catch(() => ({})) as Record<string, any>;
+ if (!response.ok) throw new Error(String(body.message ?? body.error ?? body.description ?? `NOWPayments API returned HTTP ${response.status}`).slice(0,240));
+ return body;
+}
+function tickerOf(v:any):string { if(typeof v==='string') return v.trim().toLowerCase(); if(v&&typeof v==='object') return String(v.currency??v.code??v.ticker??v.id??'').trim().toLowerCase(); return ''; }
+function currencyInfo(currency:string) {
+ if(currency.includes('cusd')) return {label:'cUSD',network:'Celo'};
+ const label=currency.includes('usdc')?'USDC':'USDT';
+ const network=currency.includes('trc20')?'TRON':currency.includes('bsc')?'BNB Smart Chain':currency.includes('matic')||currency.includes('polygon')?'Polygon':currency.includes('sol')?'Solana':currency.includes('erc20')?'Ethereum':currency==='usdc'?'Network selected by NOWPayments':'Network specified by NOWPayments';
+ return {label,network};
+}
+export async function getSupportedStablecoins() {
+ const data=await npRequest('/merchant/coins');
+ const raw=Array.isArray(data)?data:Array.isArray(data.currencies)?data.currencies:Array.isArray(data.selectedCurrencies)?data.selectedCurrencies:Array.isArray(data.coins)?data.coins:[];
+ const unique=[...new Set(raw.map(tickerOf).filter((c:string)=>c==='cusd'||c.includes('usdc')||c.includes('usdt')))] as string[];
+ return unique.map(currency=>({currency,...currencyInfo(currency)}));
+}
+export async function assertSupportedStablecoin(currency:string) {
+ const normalized=currency.trim().toLowerCase(); if(!normalized) throw new Error('Choose a stablecoin and network.');
+ const available=await getSupportedStablecoins(); if(!available.some(x=>x.currency===normalized)) throw new Error('That stablecoin/network is not enabled for your NOWPayments merchant account.');
+ return normalized;
+}
+export async function createInvoice(input:{priceAmount:number;orderId:string;description:string;payCurrency:string;callbackUrl:string;successUrl:string;cancelUrl:string}) {
+ const payCurrency=await assertSupportedStablecoin(input.payCurrency);
+ return npRequest('/invoice',{method:'POST',body:JSON.stringify({price_amount:(input.priceAmount/100).toFixed(2),price_currency:'usd',pay_currency:payCurrency,order_id:input.orderId,order_description:input.description.slice(0,120),ipn_callback_url:input.callbackUrl,success_url:input.successUrl,cancel_url:input.cancelUrl,is_fixed_rate:true,is_fee_paid_by_user:true})});
+}
+function sortObject(value:any):any { if(Array.isArray(value)) return value.map(sortObject); if(!value||typeof value!=='object') return value; return Object.keys(value).sort().reduce((out:Record<string,any>,key)=>{out[key]=sortObject(value[key]);return out;},{}); }
+export function verifyNowPaymentsSignature(payload:unknown,signature:string) {
+ const secret=process.env.NOWPAYMENTS_IPN_SECRET?.trim(); if(!secret||!signature) return false;
+ const expected=crypto.createHmac('sha512',secret).update(JSON.stringify(sortObject(payload))).digest();
+ const supplied=Buffer.from(signature.trim(),'hex'); return supplied.length===expected.length&&crypto.timingSafeEqual(supplied,expected);
+}
+export async function getPayment(paymentId:string) { if(!/^[A-Za-z0-9_-]{1,100}$/.test(paymentId)) throw new Error('Invalid NOWPayments payment ID.'); return npRequest(`/payment/${encodeURIComponent(paymentId)}`); }
+async function payoutAuthToken() {
+ const email=process.env.NOWPAYMENTS_EMAIL?.trim(),password=process.env.NOWPAYMENTS_PASSWORD;
+ if(!email||!password) throw new Error('NOWPAYMENTS_EMAIL and NOWPAYMENTS_PASSWORD are required for seller payouts.');
+ const response=await fetch(`${API_BASE}/auth`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+ const body=await response.json().catch(()=>({})) as {token?:string;message?:string};
+ if(!response.ok||!body.token) throw new Error(body.message||'NOWPayments payout authentication failed.');
+ return body.token;
+}
+export async function validatePayoutAddress(address:string,currency:string) {
+ const ticker=await assertSupportedStablecoin(currency);
+ const result=await npRequest('/payout/validate-address',{method:'POST',body:JSON.stringify({address:address.trim(),currency:ticker})});
+ if(result.valid===false||result.result===false) throw new Error('NOWPayments rejected this wallet address for the selected network.');
+ return ticker;
+}
+export async function createSellerPayout(input:{address:string;currency:string;fiatAmountCents:number;bookingId:string;callbackUrl:string}) {
+ if(process.env.NOWPAYMENTS_PAYOUTS_ENABLED!=='true') throw new Error('NOWPayments payouts are disabled until account setup and test payouts are complete.');
+ const currency=await assertSupportedStablecoin(input.currency);
+ const estimate=await npRequest(`/estimate?amount=${(input.fiatAmountCents/100).toFixed(2)}&currency_from=usd&currency_to=${encodeURIComponent(currency)}`);
+ const amount=Number(estimate.estimated_amount??estimate.amount); if(!Number.isFinite(amount)||amount<=0) throw new Error('NOWPayments could not estimate the seller payout amount.');
+ const token=await payoutAuthToken();
+ let response: Response;
+ try {
+  response=await fetch(`${API_BASE}/payout`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'x-api-key':apiKey(),'Content-Type':'application/json'},body:JSON.stringify({ipn_callback_url:input.callbackUrl,withdrawals:[{address:input.address,currency,amount,ipn_callback_url:input.callbackUrl}]})});
+ } catch { throw new PayoutSubmissionUncertainError('The payout request connection failed after submission began. Reconcile NOWPayments before retrying.'); }
+ let raw:string;
+ try { raw=await response.text(); } catch { throw new PayoutSubmissionUncertainError('NOWPayments payout response body could not be read. Reconcile the dashboard before retrying.'); }
+ let body:Record<string,any>;
+ try { body=raw?JSON.parse(raw) as Record<string,any>:{}; }
+ catch { throw new PayoutSubmissionUncertainError('NOWPayments returned an unreadable payout response. Reconcile the dashboard before retrying.'); }
+ if(!response.ok) throw new Error(String(body.message??body.error??`NOWPayments payout returned HTTP ${response.status}`));
+ return {id:String(body.id??body.withdrawal_id??''),batchId:String(body.batch_withdrawal_id??body.id??''),status:String(body.status??'PROCESSING').toUpperCase(),amount,currency};
+}

@@ -1,7 +1,6 @@
 import { adminDb, adminDefaultDb } from '../../server/firebase-admin.js';
 import type { DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
 import { verifyWhopWebhookSignature } from '../../server/whop.js';
-import { transferBookingToSeller } from '../../server/payouts.js';
 import { resolvePayoutSettlementStatus } from '../../shared/marketplace-ledger.js';
 
 export const config = { api: { bodyParser: false } };
@@ -223,36 +222,8 @@ export default async function handler(req: any, res: any) {
       }
     }
     if (!bookingRef || !booking) return res.status(200).json({ received: true, ignored: true });
-    const resolvedBookingRef = bookingRef;
-    const amountCents = Math.round(Math.abs(Number(payment.amount_charged?.amount)) * 100);
-    const currency = String(payment.currency ?? payment.amount_charged?.currency ?? '').toLowerCase();
-    if ((checkoutId && booking.whopCheckoutId !== checkoutId) ||
-        !booking.whopCheckoutId || booking.whopCheckoutId === 'pending_payment' ||
-        amountCents !== Number(booking.totalCents) || currency !== 'usd' || booking.status !== 'delivered') {
-      return res.status(200).json({ received: true, ignored: true });
-    }
-
-    await db.runTransaction(async (tx) => {
-      const fresh = await tx.get(bookingRef);
-      if (!fresh.exists) return;
-      const current = fresh.data()!;
-      if (current.whopCheckoutId === booking!.whopCheckoutId && current.paymentStatus !== 'paid') {
-        tx.update(bookingRef, {
-          paymentStatus: 'paid',
-          whopPaymentId: String(payment.id ?? event.data!.id),
-          payoutStatus: 'pending',
-          updatedAt: new Date(),
-        });
-      }
-    });
-    await adminDefaultDb().collection('storageBookings').doc(resolvedBookingRef.id).set({
-      clientId: String(booking.clientId),
-      providerOwnerId: String(booking.providerOwnerId),
-      paymentStatus: 'paid',
-      updatedAt: new Date(),
-    }, { merge: true });
-    const payout = await transferBookingToSeller(bookingRef.id);
-    return res.status(200).json({ received: true, payoutStatus: payout.status });
+    // Whop is reserved for subscriptions; booking payments and seller payouts use NOWPayments.
+    return res.status(200).json({ received: true, ignored: true, reason: 'Whop booking settlement is disabled.' });
   } catch (error) {
     console.error('Whop webhook processing failed:', error);
     return res.status(500).json({ error: 'Webhook processing failed; Whop may retry.' });

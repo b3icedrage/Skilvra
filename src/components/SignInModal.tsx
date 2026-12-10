@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { X, ArrowRight, ShieldCheck, UserRound, BriefcaseBusiness } from 'lucide-react';
-
-type AccountRole = 'buyer' | 'seller';
+import { X, ArrowRight, ShieldCheck } from 'lucide-react';
 
 interface SignInModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onGoogleSignIn: (role: AccountRole) => Promise<void>;
-  onEmailSignUp: (details: { fullName: string; email: string; password: string; role: AccountRole }) => Promise<void>;
+  onGoogleSignIn: () => Promise<void>;
+  onEmailSignUp: (details: { fullName: string; email: string; password: string }) => Promise<void>;
   onEmailSignIn: (details: { email: string; password: string }) => Promise<void>;
 }
 
@@ -20,7 +18,6 @@ export function SignInModal({
 }: SignInModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [role, setRole] = useState<AccountRole>('buyer');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,7 +29,7 @@ export function SignInModal({
     setError(null);
     setLoading(true);
     try {
-      await onGoogleSignIn(role);
+      await onGoogleSignIn();
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to sign in with Google.';
@@ -56,7 +53,7 @@ export function SignInModal({
               Sign in or register
             </h2>
             <p className="text-sm text-zinc-600 mt-1">
-              Choose whether you want to hire talent or offer your services.
+              One account lets you book services and offer your own services.
             </p>
           </div>
           <button
@@ -78,13 +75,8 @@ export function SignInModal({
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3 mb-5">
-          <button type="button" onClick={() => setRole('buyer')} aria-pressed={role === 'buyer'} className={`rounded-lg border p-3 text-left ${role === 'buyer' ? 'border-blue-700 bg-blue-50 ring-1 ring-blue-700' : 'border-zinc-200 hover:bg-zinc-50'}`}><UserRound className="w-5 h-5 mb-2 text-blue-700" /><span className="block text-sm font-semibold">I'm a buyer</span><span className="block text-xs text-zinc-600 mt-1">Find and book services.</span></button>
-          <button type="button" onClick={() => setRole('seller')} aria-pressed={role === 'seller'} className={`rounded-lg border p-3 text-left ${role === 'seller' ? 'border-blue-700 bg-blue-50 ring-1 ring-blue-700' : 'border-zinc-200 hover:bg-zinc-50'}`}><BriefcaseBusiness className="w-5 h-5 mb-2 text-blue-700" /><span className="block text-sm font-semibold">I'm a seller</span><span className="block text-xs text-zinc-600 mt-1">Offer services and earn.</span></button>
-        </div>
-
         <div className="flex items-center justify-between mb-3"><span className="text-sm font-semibold text-zinc-800">{mode === 'signup' ? 'Create a new account' : 'Welcome back'}</span><button type="button" onClick={() => setMode(mode === 'signup' ? 'signin' : 'signup')} className="text-xs font-medium text-blue-700">{mode === 'signup' ? 'Already registered? Sign in' : 'New here? Create account'}</button></div>
-        <form onSubmit={(e) => { e.preventDefault(); if (mode === 'signup' && fullName.trim().length < 2) { setError('Enter your full name.'); return; } if (password.length < 8) { setError('Use a password with at least 8 characters.'); return; } setError(null); setLoading(true); const task = mode === 'signup' ? onEmailSignUp({fullName: fullName.trim(), email: email.trim(), password, role}) : onEmailSignIn({email: email.trim(), password}); void task.then(onClose).catch(err => setError(err instanceof Error ? err.message : 'Unable to continue.')).finally(() => setLoading(false)); }} className="space-y-3 mb-4">
+        <form onSubmit={(e) => { e.preventDefault(); if (mode === 'signup' && fullName.trim().length < 2) { setError('Enter your full name.'); return; } if (password.length < 8) { setError('Use a password with at least 8 characters.'); return; } setError(null); setLoading(true); const task = mode === 'signup' ? onEmailSignUp({fullName: fullName.trim(), email: email.trim(), password}) : onEmailSignIn({email: email.trim(), password}); void task.then(onClose).catch(err => setError(err instanceof Error ? err.message : 'Unable to continue.')).finally(() => setLoading(false)); }} className="space-y-3 mb-4">
           {mode === 'signup' && <input required value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Full name" autoComplete="name" className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg" />}
           <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" autoComplete="email" className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg" />
           <input required type="password" minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (at least 8 characters)" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} className="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-lg" />
