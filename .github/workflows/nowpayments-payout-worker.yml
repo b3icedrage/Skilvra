@@ -1,0 +1,20 @@
+name: NOWPayments seller payout worker
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  process-pending-payouts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger protected payout worker
+        env:
+          PAYOUT_URL: ${{ secrets.SKILVRA_PAYOUT_CRON_URL }}
+          CRON_SECRET: ${{ secrets.SKILVRA_CRON_SECRET }}
+        run: |
+          test -n "$PAYOUT_URL"
+          test -n "$CRON_SECRET"
+          curl --fail-with-body --silent --show-error \
+            --retry 2 --retry-delay 5 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$PAYOUT_URL"
