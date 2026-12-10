@@ -24,7 +24,7 @@ export default async function handler(req:any,res:any) {
   const provider=providerSnap.data()!;
   if(provider.ownerId!==booking.providerOwnerId||!Number.isFinite(Number(provider.hourlyRate))) return res.status(409).json({error:'Seller profile does not match this booking.'});
   const seller=await db.collection('users').doc(String(booking.providerOwnerId)).get();
-  if(!seller.exists||seller.data()?.role!=='seller') return res.status(403).json({error:'Only a verified seller can receive booking payments.'});
+  if(!seller.exists) return res.status(409).json({error:'Seller account record unavailable.'});
   const sub=await db.collection('subscriptions').doc(String(booking.providerOwnerId)).get();
   const plan=resolveActiveSellerPlan(sub.exists?sub.data():null);
   const pricing=calculateBookingPricing(Number(provider.hourlyRate),Number(booking.durationHours),plan);
