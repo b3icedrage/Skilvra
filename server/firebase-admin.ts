@@ -70,11 +70,6 @@ export async function verifyFirebaseRequest(req: any) {
 export async function verifySellerRequest(req: any) {
   const user = await verifyFirebaseRequest(req);
   const db = adminDb();
-  const userSnap = await db.collection('users').doc(user.uid).get();
-  if (!userSnap.exists || userSnap.data()?.role !== 'seller') {
-    throw new FirebaseRequestAuthError(403, 'Seller account required. Buyer accounts cannot access seller profiles or payouts.');
-  }
-
   const providerRef = db.collection('providers').doc(user.uid);
   const providerSnap = await providerRef.get();
   const providerData = providerSnap.data();
