@@ -37,6 +37,27 @@ jobs:
           fi
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
+      - name: Verify Firebase credential identity (safe metadata only)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          node <<'NODE'
+          const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
+          if (!raw) {
+            console.log('Credential secret: MISSING');
+            process.exit(1);
+          }
+          try {
+            const account = JSON.parse(raw);
+            console.log('Credential client_email:', account.client_email || 'MISSING');
+            console.log('Credential project_id:', account.project_id || 'MISSING');
+            console.log('FIREBASE_PROJECT_ID secret:', process.env.FIREBASE_PROJECT_ID || 'MISSING');
+          } catch {
+            console.log('Credential JSON: INVALID');
+            process.exit(1);
+          }
+          NODE
       - name: Deploy changed Firebase rules only
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
