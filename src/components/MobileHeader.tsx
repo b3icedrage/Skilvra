@@ -10,7 +10,7 @@ interface MobileHeaderProps {
 
 export function MobileHeader({ userName, searchQuery, onSearchChange, onOpenAccount }: MobileHeaderProps) {
   const [searchOpen, setSearchOpen] = useState(false);
-  const initials = userName?.trim().split(/\\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase();
+  const initials = userName?.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase();
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0B0F19]/95 px-4 py-3 text-slate-50 shadow-sm backdrop-blur-md md:hidden">
