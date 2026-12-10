@@ -9,12 +9,12 @@ async function npRequest(path: string, init: RequestInit = {}) {
  if (!response.ok) throw new Error(String(body.message ?? body.error ?? body.description ?? `NOWPayments API returned HTTP ${response.status}`).slice(0,240));
  return body;
 }
-function tickerOf(v:any):string { if(typeof v==='string') return v.trim().toLowerCase(); if(v&&typeof v==='object') return String(v.currency??v.code??v.ticker??v.id??'').trim().toLowerCase(); return ''; }
+function tickerOf(v:any):string { if(typeof v==='string') return v.trim().toLowerCase(); if(v&&typeof v==='object') { const explicit=String(v.code??v.ticker??v.id??'').trim().toLowerCase(); if(explicit) return explicit; const currency=String(v.currency??'').trim().toLowerCase(); const network=String(v.network??v.network_name??v.chain??'').trim().toLowerCase(); if(!currency) return ''; if(/\s/.test(currency)) return currency; if(network.replace(/[\s_-]+/g,'')==='omni'&&currency==='usdt') return 'usdt omni'; return currency; } return ''; }
 function currencyInfo(currency:string, raw?:any) {
  const ticker=currency.toLowerCase();
  const label=String(raw?.name??raw?.label??ticker.toUpperCase());
  const explicitNetwork=String(raw?.network??raw?.network_name??raw?.chain??'').trim();
- const network=explicitNetwork || (ticker.includes('trc20')?'TRON':ticker.includes('bsc')?'BNB Smart Chain':ticker.includes('matic')||ticker.includes('polygon')?'Polygon':ticker.includes('sol')?'Solana':ticker.includes('erc20')?'Ethereum':ticker.includes('btc')?'Bitcoin':ticker.includes('eth')?'Ethereum':ticker.includes('ltc')?'Litecoin':ticker.includes('doge')?'Dogecoin':ticker.includes('xrp')?'XRP Ledger':ticker.includes('ada')?'Cardano':ticker.includes('dot')?'Polkadot':ticker.includes('avax')?'Avalanche':ticker.includes('cusd')?'Celo':'Network specified by NOWPayments');
+ const network=explicitNetwork || (ticker.includes('omni')?'OMNI':ticker.includes('trc20')?'TRON':ticker.includes('bsc')?'BNB Smart Chain':ticker.includes('matic')||ticker.includes('polygon')?'Polygon':ticker.includes('sol')?'Solana':ticker.includes('erc20')?'Ethereum':ticker.includes('btc')?'Bitcoin':ticker.includes('eth')?'Ethereum':ticker.includes('ltc')?'Litecoin':ticker.includes('doge')?'Dogecoin':ticker.includes('xrp')?'XRP Ledger':ticker.includes('ada')?'Cardano':ticker.includes('dot')?'Polkadot':ticker.includes('avax')?'Avalanche':ticker.includes('cusd')?'Celo':'Network specified by NOWPayments');
  return {label,network};
 }
 export async function getSupportedCurrencies() {
