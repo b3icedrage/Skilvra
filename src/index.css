@@ -27,8 +27,8 @@
 }
 
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-guild-950: #0B0F19;
   --color-guild-900: #151C2C;
@@ -150,3 +150,33 @@
     padding-right: env(safe-area-inset-right);
   }
 }
+
+/* Skilvra purple-first marketplace landing */
+.skilvra-hero {
+  background:
+    radial-gradient(ellipse at 50% -20%, rgba(196,181,253,.28), transparent 48%),
+    linear-gradient(135deg,#100b24 0%,#211044 48%,#35104c 100%);
+}
+.skilvra-gradient-text {
+  background: linear-gradient(100deg,#c4b5fd 0%,#f0abfc 48%,#f9a8d4 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter: drop-shadow(0 0 22px rgba(192,132,252,.2));
+}
+.skilvra-gloss-blob {
+  position:absolute; z-index:0; pointer-events:none; border-radius:42% 58% 62% 38% / 43% 42% 58% 57%;
+  background: radial-gradient(circle at 30% 25%,rgba(255,255,255,.82),rgba(216,180,254,.48) 14%,rgba(139,92,246,.38) 42%,rgba(76,29,149,.08) 72%);
+  filter: blur(1px); box-shadow: inset -18px -24px 48px rgba(30,10,70,.35), inset 12px 10px 24px rgba(255,255,255,.18),0 0 70px rgba(168,85,247,.16);
+  opacity:.46; animation: skilvra-float 9s ease-in-out infinite;
+}
+.skilvra-blob-one { width:300px;height:260px;top:-145px;left:-90px;transform:rotate(-25deg); }
+.skilvra-blob-two { width:250px;height:230px;right:-110px;bottom:-130px;animation-delay:-4s; }
+.skilvra-primary-cta {
+ background:linear-gradient(100deg,#a855f7,#7c3aed 52%,#db2777);
+ box-shadow:0 12px 36px rgba(168,85,247,.34),0 0 0 1px rgba(255,255,255,.16) inset;
+ transition:transform .22s ease,filter .22s ease,box-shadow .22s ease;
+ animation: skilvra-bob 3.2s ease-in-out infinite;
+}
+.skilvra-primary-cta:hover { transform:translateY(-3px) scale(1.02);filter:brightness(1.12);box-shadow:0 16px 42px rgba(168,85,247,.48); }
+@keyframes skilvra-float { 0%,100%{translate:0 0;rotate:0deg} 50%{translate:12px 18px;rotate:7deg} }
+@keyframes skilvra-bob { 0%,100%{translate:0 0} 50%{translate:0 -5px} }
+@media(prefers-reduced-motion:reduce){.skilvra-gloss-blob,.skilvra-primary-cta{animation:none}}

@@ -11,10 +11,10 @@ interface FixedBottomNavProps {
 }
 
 const tabs = [
-  { id: 'explore', label: 'Explore', Icon: Compass },
-  { id: 'orders', label: 'Orders', Icon: ShoppingBag },
-  { id: 'requests', label: 'Requests', Icon: ClipboardList },
-  { id: 'messages', label: 'Messages', Icon: MessageCircle },
+  { id: 'explore', label: '🧭 Explore', Icon: Compass },
+  { id: 'orders', label: '📦 Orders', Icon: ShoppingBag },
+  { id: 'requests', label: '📝 Requests', Icon: ClipboardList },
+  { id: 'messages', label: '💬 Messages', Icon: MessageCircle },
 ] as const;
 
 export function FixedBottomNav({ active, orderCount, onNavigate, onAccount }: FixedBottomNavProps) {
@@ -34,7 +34,7 @@ export function FixedBottomNav({ active, orderCount, onNavigate, onAccount }: Fi
           );
         })}
         <button type="button" onClick={onAccount} aria-current={active === 'account' ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold transition ${active === 'account' ? 'text-indigo-200' : 'text-slate-400 hover:text-slate-100'}`}>
-          <UserRound className="h-5 w-5" /><span>Account</span>
+          <UserRound className="h-5 w-5" /><span>👤 Account</span>
         </button>
       </div>
     </nav>
