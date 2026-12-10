@@ -15,6 +15,8 @@ interface ProfileOnboardingViewProps {
   activePlanId: WhopPlanId;
   isFirstTimePrompt: boolean;
   emailVerified: boolean;
+  activeMode: 'buyer' | 'seller';
+  onChangeActiveMode: (mode: 'buyer' | 'seller') => Promise<void>;
   onSendVerificationEmail: () => Promise<void>;
   onRefreshEmailVerification: () => Promise<void>;
   onSaveProfile: (profileData: {
@@ -48,6 +50,8 @@ export function ProfileOnboardingView({
   activePlanId,
   isFirstTimePrompt,
   emailVerified,
+  activeMode,
+  onChangeActiveMode,
   onSendVerificationEmail,
   onRefreshEmailVerification,
   onSaveProfile,
@@ -83,6 +87,8 @@ export function ProfileOnboardingView({
   const [verificationChecking, setVerificationChecking] = useState(false);
   const [verificationMessage, setVerificationMessage] = useState('');
   const [locallyVerified, setLocallyVerified] = useState(emailVerified);
+  const [modeSaving, setModeSaving] = useState(false);
+  const [modeError, setModeError] = useState('');
 
   React.useEffect(() => {
     setLocallyVerified(emailVerified);
@@ -179,6 +185,24 @@ export function ProfileOnboardingView({
 
   return (
     <section className="max-w-[900px] mx-auto px-6 py-10">
+      <div className="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Profile settings · Active mode</p>
+            <h2 className="mt-1 text-lg font-bold text-zinc-950">{activeMode === 'buyer' ? 'Buying mode' : 'Selling mode'}</h2>
+            <p className="mt-1 max-w-xl text-sm text-zinc-600">This only changes your active workspace. Your email, bookings, service posts and account stay together.</p>
+          </div>
+          <button type="button" disabled={modeSaving} onClick={async () => {
+            setModeSaving(true); setModeError('');
+            try { await onChangeActiveMode(activeMode === 'buyer' ? 'seller' : 'buyer'); }
+            catch (error) { setModeError(error instanceof Error ? error.message : 'Could not change active mode.'); }
+            finally { setModeSaving(false); }
+          }} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+            {modeSaving ? 'Switching…' : activeMode === 'buyer' ? 'Switch to Selling' : 'Switch to Buying'}
+          </button>
+        </div>
+        {modeError && <p role="alert" className="mt-3 text-xs text-red-700">{modeError}</p>}
+      </div>
       <div className="mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-zinc-200 pb-6">
         <div>
           <p className="text-xs font-medium text-blue-700 mb-1.5">
