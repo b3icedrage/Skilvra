@@ -1,7 +1,6 @@
 rules_version = '2';
-// Buyer and seller registration roles are supported.
-// Rules are deployed to the Getrich1 Firebase project by GitHub Actions.
-// Role selection is stored on each user's account.
+// Every account is a member. activeMode only selects the current workspace.
+// Rules are deployed to the Firebase project by GitHub Actions.
 // Firebase rules deployment targets Firestore only.
 
 service cloud.firestore {
@@ -54,11 +53,11 @@ service cloud.firestore {
     }
 
     function isBuyerAccount() {
-      return isVerifiedUser() && hasAccountRole('buyer');
+      return isVerifiedUser();
     }
 
     function isSellerAccount() {
-      return isVerifiedUser() && hasAccountRole('seller');
+      return isVerifiedUser();
     }
 
     function isAdmin() {
@@ -71,13 +70,14 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'onboardingCompleted', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'onboardingCompleted', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'onboardingCompleted', 'role', 'activeMode', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 500))
         && data.onboardingCompleted is bool
         && data.role is string && data.role in ['member', 'buyer', 'seller']
+        && (!data.keys().hasAny(['activeMode']) || data.activeMode in ['buyer', 'seller'])
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -216,10 +216,11 @@ service cloud.firestore {
             isOwner(userId)
             && incoming().uid == existing().uid
             && incoming().email == existing().email
-            && incoming().role in ['buyer', 'seller']
+            && incoming().role in ['member', 'buyer', 'seller']
+            && incoming().activeMode in ['buyer', 'seller']
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'activeMode', 'updatedAt'])
           ) ||
           (
             isOwner(userId)
@@ -227,6 +228,7 @@ service cloud.firestore {
             && incoming().uid == existing().uid
             && incoming().email == existing().email
             && incoming().role == existing().role
+            && incoming().activeMode == existing().activeMode
             && incoming().createdAt == existing().createdAt
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'onboardingCompleted', 'updatedAt'])
@@ -330,7 +332,7 @@ service cloud.firestore {
     // open board; only the buyer account that owns a request can close it.
     match /buyerRequests/{requestId} {
       allow get, list: if isVerifiedUser();
-      allow create: if isBuyerAccount()
+      allow create: if isVerifiedUser()
         && incoming().keys().hasAll(['buyerId', 'buyerName', 'title', 'description', 'category', 'serviceMode', 'status', 'createdAt'])
         && incoming().keys().hasOnly(['buyerId', 'buyerName', 'title', 'description', 'category', 'serviceMode', 'budgetCents', 'status', 'createdAt'])
         && incoming().buyerId == request.auth.uid
@@ -342,7 +344,7 @@ service cloud.firestore {
         && (!incoming().keys().hasAny(['budgetCents']) || (incoming().budgetCents is int && incoming().budgetCents > 0))
         && incoming().status == 'open'
         && incoming().createdAt == request.time;
-      allow update: if isBuyerAccount()
+      allow update: if isVerifiedUser()
         && resource.data.buyerId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['open', 'closed'];
@@ -353,7 +355,7 @@ service cloud.firestore {
     match /buyerRequestOffers/{offerId} {
       allow get, list: if isVerifiedUser()
         && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
-      allow create: if isSellerAccount()
+      allow create: if isVerifiedUser()
         && incoming().keys().hasAll(['requestId', 'buyerId', 'sellerId', 'sellerName', 'message', 'createdAt'])
         && incoming().keys().hasOnly(['requestId', 'buyerId', 'sellerId', 'sellerName', 'message', 'priceCents', 'createdAt'])
         && incoming().requestId is string
