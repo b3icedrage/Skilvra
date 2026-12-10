@@ -189,8 +189,12 @@ function MarketplaceApp() {
             setActiveTab('home');
           } else {
             const data = snap.data() as { onboardingCompleted?: boolean; role?: string; activeMode?: string; isAdmin?: boolean };
-            // A Skilvra login is one member account. Active mode only changes the workspace view.
-            setUserRole(data.activeMode === 'seller' || (!data.activeMode && data.role === 'seller') ? 'seller' : 'buyer');
+            // Migrate older buyer/seller accounts into one member identity.
+            const activeMode = data.activeMode === 'seller' || (!data.activeMode && data.role === 'seller') ? 'seller' : 'buyer';
+            setUserRole(activeMode);
+            if (data.role !== 'member' || data.activeMode !== activeMode) {
+              await updateDoc(userRef, { role: 'member', activeMode, updatedAt: serverTimestamp() });
+            }
             setIsAdmin(data.isAdmin === true);
             setFirstTimeOnboarding(false);
           }
