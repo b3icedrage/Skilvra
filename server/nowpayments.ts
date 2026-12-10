@@ -4,7 +4,7 @@ export class PayoutSubmissionUncertainError extends Error { constructor(message:
 export function isNowPaymentsConfigured() { return Boolean(process.env.NOWPAYMENTS_API_KEY?.trim() && process.env.NOWPAYMENTS_IPN_SECRET?.trim()); }
 function apiKey() { const value = process.env.NOWPAYMENTS_API_KEY?.trim(); if (!value) throw new Error('NOWPAYMENTS_API_KEY is not configured.'); return value; }
 async function npRequest(path: string, init: RequestInit = {}) {
- const response = await fetch(`${API_BASE}${path}`, { ...init, headers: { 'x-api-key': apiKey(), ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
+ const response = await fetch(`${API_BASE}${path}`, { ...init, signal: init.signal ?? AbortSignal.timeout(12000), headers: { 'x-api-key': apiKey(), ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
  const body = await response.json().catch(() => ({})) as Record<string, any>;
  if (!response.ok) throw new Error(String(body.message ?? body.error ?? body.description ?? `NOWPayments API returned HTTP ${response.status}`).slice(0,240));
  return body;
