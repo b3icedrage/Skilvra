@@ -4,7 +4,7 @@ export default async function handler(req:any,res:any) {
  if(req.method!=='GET') return res.status(405).json({error:'Method not allowed'});
  if(!isNowPaymentsConfigured()) return res.status(503).json({error:'NOWPayments is not configured.'});
  try {
-  const available=await getSupportedStablecoins();
+  const available=await getSupportedCurrencies();
   const bookingId=typeof req.query?.bookingId==='string'?req.query.bookingId:'';
   if(bookingId) {
    if(!/^bk_[A-Za-z0-9_-]+$/.test(bookingId)) return res.status(400).json({error:'Invalid booking ID.'});

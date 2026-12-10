@@ -159,8 +159,8 @@ export function prepareWalletConnectWallet(projectId: string): Promise<void> {
       ]);
       reownAppKitInstance = createAppKit({
         adapters: [new EthersAdapter(), new BitcoinAdapter({ projectId })],
-        networks: [bsc, bitcoin],
-        defaultNetwork: bsc,
+        networks: [bsc, bitcoin] as any,
+        defaultNetwork: bsc as any,
         projectId,
         metadata: {
           name: 'Skilvra',
@@ -179,7 +179,7 @@ export function prepareWalletConnectWallet(projectId: string): Promise<void> {
   return reownAppKitPromise.then(() => undefined);
 }
 
-export async function connectWalletConnectWallet(projectId: string): Promise<{
+export function openWalletConnectModal(): void {\n  if (!reownAppKitInstance) throw new Error('Wallet connector is still initializing. Please try again.');\n  reownAppKitInstance.open({ view: 'Connect' });\n}\n\nexport async function connectWalletConnectWallet(projectId: string): Promise<{
   provider: Eip1193Provider;
   address: string;
   chainId: string;

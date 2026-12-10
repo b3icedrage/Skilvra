@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { useAppKit, useAppKitAccount } from '@reown/appkit/react';
+import { useAppKitAccount } from '@reown/appkit/react';
 import { db, doc, serverTimestamp, setDoc } from '../firebase';
-import { prepareWalletConnectWallet } from '../utils/evm-wallet';
+import { openWalletConnectModal, prepareWalletConnectWallet } from '../utils/evm-wallet';
 
 type Props = { user: User; onConnected?: (address: string, namespace: 'eip155' | 'bip122') => void };
 
 export function WalletConnectButton({ user, onConnected }: Props) {
-  const { open } = useAppKit();
   const evm = useAppKitAccount({ namespace: 'eip155' });
   const bitcoin = useAppKitAccount({ namespace: 'bip122' });
   const [ready, setReady] = useState(false);
@@ -49,7 +48,7 @@ export function WalletConnectButton({ user, onConnected }: Props) {
 
   const connect = () => {
     setError('');
-    open({ view: 'Connect' });
+    try { openWalletConnectModal(); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Wallet chooser is not ready yet.'); }
   };
   const short = connected?.address ? connected.address.length > 18
     ? connected.address.slice(0, 8) + '…' + connected.address.slice(-6)
