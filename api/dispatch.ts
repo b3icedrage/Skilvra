@@ -9,6 +9,7 @@ const routes: Record<string, RouteLoader> = {
   'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
   'nowpayments/payout/retry': () => import('../server/nowpayments-routes/payout-retry.js'),
   'nowpayments/seller/wallet': () => import('../server/nowpayments-routes/seller-wallet.js'),
+  'crypto/wallet-link': () => import('../server/routes/crypto-wallet-link.js'),
   'cron/nowpayments-payouts': () => import('../server/nowpayments-routes/payout-worker.js'),
   'bookings/confirm-deliverable-access': () => import('../server/routes/confirm-deliverable-access.js'),
   'bookings/download-deliverable': () => import('../server/routes/download-deliverable.js'),

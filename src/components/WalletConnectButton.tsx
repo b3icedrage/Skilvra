@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { useAppKitAccount } from '@reown/appkit/react';
-import { db, doc, serverTimestamp, setDoc } from '../firebase';
 import { openWalletConnectModal, prepareWalletConnectWallet } from '../utils/evm-wallet';
 
 type Props = { user: User; onConnected?: (address: string, namespace: 'eip155' | 'bip122') => void };
@@ -46,18 +45,26 @@ function ConnectedWalletButton({ user, onConnected, onError, error }: Props & { 
     if (!connected?.address || !user?.uid) return;
     let active = true;
     setBusy(true);
-    setDoc(doc(db, 'users', user.uid, 'walletConnections', connected.namespace), {
-      address: connected.address,
-      caipAddress: connected.caipAddress,
-      updatedAt: serverTimestamp(),
-    }, { merge: true }).then(() => {
-      if (active) {
-        onError('');
-        onConnected?.(connected.address, connected.namespace);
+    void (async () => {
+      try {
+        const token = await user.getIdToken();
+        const response = await fetch('/api/crypto/wallet-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ namespace: connected.namespace, address: connected.address, caipAddress: connected.caipAddress }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not save the connected wallet to your account.');
+        if (active) {
+          onError('');
+          onConnected?.(connected.address, connected.namespace);
+        }
+      } catch (cause) {
+        if (active) onError(cause instanceof Error ? cause.message : 'Could not save the connected wallet to your account.');
+      } finally {
+        if (active) setBusy(false);
       }
-    }).catch((cause) => {
-      if (active) onError(cause instanceof Error ? cause.message : 'Could not save the connected wallet to your account.');
-    }).finally(() => { if (active) setBusy(false); });
+    })();
     return () => { active = false; };
   }, [connected?.address, connected?.caipAddress, connected?.namespace, user?.uid]);
 
