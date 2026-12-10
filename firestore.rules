@@ -419,6 +419,11 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerOwnerId == request.auth.uid
             && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId == incoming().recipientId)
           ||
+          (incoming().type == 'payment_received'
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId == request.auth.uid
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerOwnerId == incoming().recipientId
+            && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'completed')
+          ||
           (incoming().type == 'message'
             && (get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.clientId == request.auth.uid
               || get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.providerOwnerId == request.auth.uid)
