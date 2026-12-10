@@ -9,10 +9,6 @@ export default async function handler(req: any, res: any) {
   try {
     const user = await verifyFirebaseRequest(req);
     const db = adminDb();
-    const userSnap = await db.collection('users').doc(user.uid).get();
-    if (!userSnap.exists || userSnap.data()?.role !== 'seller') {
-      return res.status(403).json({ error: 'Seller account required.' });
-    }
     const providerRef = db.collection('providers').doc(user.uid);
     const providerSnap = await providerRef.get();
     if (!providerSnap.exists || providerSnap.data()?.ownerId !== user.uid) {
