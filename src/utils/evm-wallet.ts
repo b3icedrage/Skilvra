@@ -151,14 +151,15 @@ export function prepareWalletConnectWallet(projectId: string): Promise<void> {
   if (!projectId || reownAppKitInstance) return Promise.resolve();
   if (!reownAppKitPromise) {
     reownAppKitPromise = (async () => {
-      const [{ createAppKit }, { EthersAdapter }, { bsc }] = await Promise.all([
+      const [{ createAppKit }, { EthersAdapter }, { BitcoinAdapter }, { bsc, bitcoin }] = await Promise.all([
         import('@reown/appkit'),
         import('@reown/appkit-adapter-ethers'),
+        import('@reown/appkit-adapter-bitcoin'),
         import('@reown/appkit/networks'),
       ]);
       reownAppKitInstance = createAppKit({
-        adapters: [new EthersAdapter()],
-        networks: [bsc],
+        adapters: [new EthersAdapter(), new BitcoinAdapter({ projectId })],
+        networks: [bsc, bitcoin],
         defaultNetwork: bsc,
         projectId,
         metadata: {

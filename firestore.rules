@@ -235,6 +235,22 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(userId) && isAdmin();
+
+      // A user may link only their own public wallet addresses. No secrets or
+      // signing material are stored in Firestore.
+      match /walletConnections/{namespace} {
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && namespace in ['eip155', 'bip122']
+          && request.resource.data.keys().hasOnly(['address', 'caipAddress', 'updatedAt'])
+          && request.resource.data.address is string
+          && request.resource.data.address.size() >= 10
+          && request.resource.data.address.size() <= 160
+          && request.resource.data.caipAddress is string
+          && request.resource.data.caipAddress.size() <= 220
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(userId);
+      }
     }
 
     match /providers/{providerId} {
