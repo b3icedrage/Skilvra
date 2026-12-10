@@ -57,8 +57,8 @@ NOWPayments documents payout destination and source-IP whitelisting as enabled b
 
 The repository includes a GitHub Actions worker that calls the protected Vercel payout endpoint every five minutes. GitHub scheduled workflows run from the repository's default branch, so this scheduler becomes active after the feature branch is reviewed and merged to the default branch. You can also use workflow_dispatch for a manual run.
 
-Add these GitHub Actions repository secrets:
-- `SKILVRA_PAYOUT_CRON_URL`: `https://YOUR_PREVIEW_DOMAIN/api/cron/nowpayments-payouts`
+After the feature is reviewed and merged, add these GitHub Actions repository secrets:
+- `SKILVRA_PAYOUT_CRON_URL`: `https://YOUR_SKILVRA_DOMAIN/api/cron/nowpayments-payouts`
 - `SKILVRA_CRON_SECRET`: exactly the same random value as Vercel's `CRON_SECRET`.
 
 This avoids putting a sub-daily `crons` expression in `vercel.json`, which would prevent deployment on Vercel Hobby. GitHub Actions can be delayed during high load; monitor its run history and the NOWPayments payout dashboard.
