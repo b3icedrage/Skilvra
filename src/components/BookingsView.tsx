@@ -203,7 +203,7 @@ export function BookingsView({
                                 {busyId === booking.id ? 'Confirming…' : 'Confirm service completed'}
                               </button>
                             )}
-                            {!isProvider && (
+                            {!isProvider && booking.paymentStatus !== 'paid' && (
                               <button
                                 type="button"
                                 disabled={busyId === booking.id}
@@ -214,7 +214,7 @@ export function BookingsView({
                                 }}
                                 className="mt-2 rounded-md bg-gradient-to-r from-indigo-600 to-pink-600 px-3 py-2 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-50"
                               >
-                                {busyId === booking.id ? 'Opening NOWPayments...' : 'Approve & Pay'}
+                                {busyId === booking.id ? 'Opening checkout...' : 'Approve & Pay'}
                               </button>
                             )}
                           </div>
