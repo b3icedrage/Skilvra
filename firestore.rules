@@ -2,7 +2,7 @@ rules_version = '2';
 // Every account is a member. activeMode only selects the current workspace.
 // Rules are deployed to the Firebase project by GitHub Actions.
 // Firebase rules deployment targets Firestore only.
-// Deployment verification trigger: no authorization behavior changed (retry).
+// Deployment verification trigger: Firebase project ID corrected.
 
 service cloud.firestore {
   match /databases/{database}/documents {
