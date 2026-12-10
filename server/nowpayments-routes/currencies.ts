@@ -13,7 +13,7 @@ export default async function handler(req:any,res:any) {
    const sellerId=String(booking.data()?.providerOwnerId??'');
    const wallet=await adminDb().collection('sellerPayoutSettings').doc(sellerId).get();
    const selected=String(wallet.data()?.payoutCurrency??'');
-   return res.status(200).json({currencies:available.filter(item=>item.currency===selected),sellerWalletConfigured:Boolean(wallet.exists&&wallet.data()?.walletAddress)});
+   const exact=available.filter(item=>item.currency===selected); const legacy=exact.length?exact:available.filter(item=>item.currency.startsWith(`${selected} `)); const compatible=legacy.length===1?legacy:exact; return res.status(200).json({currencies:compatible,sellerWalletConfigured:Boolean(wallet.exists&&wallet.data()?.walletAddress)});
   }
   return res.status(200).json({currencies:available});
  } catch(error) {
