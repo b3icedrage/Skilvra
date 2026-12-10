@@ -193,6 +193,16 @@ export function BookingsView({
                         {booking.status === 'delivered' && (
                           <div className="min-w-[220px]">
                             <BookingDeliverables booking={booking} isSeller={isProvider} onSellerDelivered={onSellerDelivered} />
+                            {!isProvider && booking.paymentStatus === 'paid' && (
+                              <button
+                                type="button"
+                                disabled={busyId === booking.id}
+                                onClick={() => handleStatus(booking.id, 'completed')}
+                                className="mt-2 w-full rounded-md border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+                              >
+                                {busyId === booking.id ? 'Confirming…' : 'Confirm service completed'}
+                              </button>
+                            )}
                             {!isProvider && (
                               <button
                                 type="button"
@@ -236,7 +246,7 @@ export function BookingsView({
                               </button>
                             ) : (
                               <span className="text-xs text-slate-400">
-                                {booking.status === 'pending' ? 'Awaiting seller response' : booking.status === 'delivered' ? 'Awaiting your approval' : 'Awaiting work delivery'}
+                                {booking.status === 'pending' ? 'Awaiting seller response' : booking.status === 'delivered' ? 'Review the delivery and confirm completion' : 'Awaiting work delivery'}
                               </span>
                             )}
                             {(isProvider && booking.status === 'pending' || !isProvider && booking.status === 'pending') && (
