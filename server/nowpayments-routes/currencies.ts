@@ -1,5 +1,5 @@
 import { adminDb } from '../../server/firebase-admin.js';
-import { getSupportedStablecoins, isNowPaymentsConfigured } from '../../server/nowpayments.js';
+import { getSupportedCurrencies, isNowPaymentsConfigured } from '../../server/nowpayments.js';
 export default async function handler(req:any,res:any) {
  if(req.method!=='GET') return res.status(405).json({error:'Method not allowed'});
  if(!isNowPaymentsConfigured()) return res.status(503).json({error:'NOWPayments is not configured.'});
