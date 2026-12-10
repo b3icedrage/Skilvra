@@ -810,11 +810,32 @@ function MarketplaceApp() {
   ) => {
     const target = bookings.find((b) => b.id === bookingId);
     if (firebaseUser && target && !target.providerId.startsWith('seed_')) {
+      if (nextStatus === 'completed' && (target.clientId !== firebaseUser.uid || target.status !== 'delivered' || target.paymentStatus !== 'paid')) {
+        throw new Error('Only the paying buyer can confirm a paid delivery that the seller has marked delivered.');
+      }
       try {
         await updateDoc(doc(db, 'bookings', bookingId), {
           status: nextStatus,
+          ...(nextStatus === 'completed' ? { buyerConfirmedAt: serverTimestamp() } : {}),
           updatedAt: serverTimestamp(),
         });
+        if (target.clientId === firebaseUser.uid && nextStatus === 'completed') {
+          try {
+            const notificationId = bookingId + '_buyer_confirmed_' + Date.now();
+            await setDoc(doc(db, 'notifications', notificationId), {
+              id: notificationId,
+              recipientId: target.providerOwnerId,
+              bookingId,
+              type: 'payment_received',
+              title: 'Buyer confirmed completion',
+              message: 'The buyer confirmed the service was completed. Earnings are awaiting wallet-ledger release.',
+              read: false,
+              createdAt: serverTimestamp(),
+            });
+          } catch (notificationError) {
+            console.warn('Completion was recorded, but the seller notification could not be saved.', notificationError);
+          }
+        }
         if (target.providerOwnerId === firebaseUser.uid && nextStatus === 'confirmed') {
           try {
             const notificationId = `${bookingId}_accepted_${Date.now()}`;
