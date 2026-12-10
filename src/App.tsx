@@ -84,7 +84,7 @@ function MarketplaceApp() {
   const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [userRole, setUserRole] = useState<'buyer' | 'seller'>('seller');
+  const [userRole, setUserRole] = useState<'buyer' | 'seller'>('buyer');
 
   const [firestoreProviders, setFirestoreProviders] = useState<ProviderProfile[]>([]);
   const [previewProviders, setPreviewProviders] = useState<ProviderProfile[]>([]);
@@ -98,7 +98,6 @@ function MarketplaceApp() {
   const [subscription, setSubscription] = useState<WhopSubscription>(DEFAULT_SUBSCRIPTION);
   const [whopLiveConfigured, setWhopLiveConfigured] = useState(false);
   const [firstTimeOnboarding, setFirstTimeOnboarding] = useState(false);
-  const pendingSignupRole = useRef<'buyer' | 'seller'>('buyer');
   const pendingSignupName = useRef('');
 
   const [filters, setFilters] = useState<DirectoryFilters>({
@@ -161,7 +160,7 @@ function MarketplaceApp() {
       setAuthReady(true);
       if (!user) {
         setIsAdmin(false);
-        setUserRole('seller');
+        setUserRole('buyer');
         setFirstTimeOnboarding(false);
         if (activeTab === 'profile' || activeTab === 'payouts') setActiveTab('home');
       }
@@ -179,18 +178,19 @@ function MarketplaceApp() {
               displayName: pendingSignupName.current || user.displayName || 'Member',
               photoURL: user.photoURL ?? '',
               onboardingCompleted: false,
-              role: pendingSignupRole.current,
+              role: 'member',
+              activeMode: 'buyer',
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
             setIsAdmin(false);
-            setUserRole(pendingSignupRole.current);
+            setUserRole('buyer');
             setFirstTimeOnboarding(false);
             setActiveTab('home');
           } else {
-            const data = snap.data() as { onboardingCompleted?: boolean; role?: string; isAdmin?: boolean };
-            // Keep the account type chosen at registration.
-            setUserRole(data.role === 'seller' ? 'seller' : 'buyer');
+            const data = snap.data() as { onboardingCompleted?: boolean; role?: string; activeMode?: string; isAdmin?: boolean };
+            // A Skilvra login is one member account. Active mode only changes the workspace view.
+            setUserRole(data.activeMode === 'seller' || (!data.activeMode && data.role === 'seller') ? 'seller' : 'buyer');
             setIsAdmin(data.isAdmin === true);
             setFirstTimeOnboarding(false);
           }
@@ -444,8 +444,17 @@ function MarketplaceApp() {
     [allProviders, activeUserId]
   );
 
-  const handleGoogleSignIn = async (role: 'buyer' | 'seller') => {
-    pendingSignupRole.current = role;
+  const handleActiveModeChange = async (mode: 'buyer' | 'seller') => {
+    if (firebaseUser) {
+      await updateDoc(doc(db, 'users', firebaseUser.uid), {
+        activeMode: mode,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    setUserRole(mode);
+  };
+
+  const handleGoogleSignIn = async () => {
     pendingSignupName.current = '';
     await signInWithPopup(auth, googleProvider);
   };
@@ -455,8 +464,7 @@ function MarketplaceApp() {
     await signInWithEmailAndPassword(auth, details.email, details.password);
   };
 
-  const handleEmailSignUp = async (details: { fullName: string; email: string; password: string; role: 'buyer' | 'seller' }) => {
-    pendingSignupRole.current = details.role;
+  const handleEmailSignUp = async (details: { fullName: string; email: string; password: string }) => {
     pendingSignupName.current = details.fullName;
     const credential = await createUserWithEmailAndPassword(auth, details.email, details.password);
     await updateProfile(credential.user, { displayName: details.fullName });
@@ -504,12 +512,12 @@ function MarketplaceApp() {
   };
 
   const handleCreateBuyerRequest = async (request: Omit<BuyerRequest, 'id' | 'createdAt' | 'status'>) => {
-    if (!firebaseUser || userRole !== 'buyer') throw new Error('Sign in with a buyer account to post a request.');
+    if (!firebaseUser) throw new Error('Sign in to post a buyer request.');
     await addDoc(collection(db, 'buyerRequests'), { ...request, status: 'open', createdAt: serverTimestamp() });
   };
 
   const handleSendRequestOffer = async (request: BuyerRequest, message: string, priceCents?: number) => {
-    if (!firebaseUser || userRole !== 'seller') throw new Error('Sign in with a seller account to send an offer.');
+    if (!firebaseUser) throw new Error('Sign in to send an offer.');
     await addDoc(collection(db, 'buyerRequestOffers'), { requestId: request.id, buyerId: request.buyerId, sellerId: firebaseUser.uid, sellerName: activeUserName, message, ...(priceCents ? { priceCents } : {}), createdAt: serverTimestamp() });
   };
 
@@ -577,11 +585,6 @@ function MarketplaceApp() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-          // All Skilvra accounts are seller-enabled; keep the role synchronized.
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            role: 'seller',
-            updatedAt: serverTimestamp(),
-          });
           await updateDoc(doc(db, 'users', firebaseUser.uid), {
             displayName: profileData.fullName,
             onboardingCompleted: true,
@@ -596,11 +599,6 @@ function MarketplaceApp() {
             ...profileFields,
             ...locationFields,
             isActive: true,
-            updatedAt: serverTimestamp(),
-          });
-          // All Skilvra accounts are seller-enabled; keep the role synchronized.
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            role: 'seller',
             updatedAt: serverTimestamp(),
           });
           await updateDoc(doc(db, 'users', firebaseUser.uid), {
@@ -957,6 +955,8 @@ function MarketplaceApp() {
             activePlanId={subscription.planId}
             isFirstTimePrompt={firstTimeOnboarding && !currentUserProfile}
             emailVerified={firebaseUser?.emailVerified ?? false}
+            activeMode={userRole}
+            onChangeActiveMode={handleActiveModeChange}
             onSendVerificationEmail={handleSendVerificationEmail}
             onRefreshEmailVerification={handleRefreshEmailVerification}
             onSaveProfile={handleSaveProfile}
