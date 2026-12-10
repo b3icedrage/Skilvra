@@ -4,6 +4,12 @@ type Handler = (req: any, res: any) => any;
 type RouteLoader = () => Promise<{ default: Handler }>;
 
 const routes: Record<string, RouteLoader> = {
+  'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
+  'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
+  'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
+  'nowpayments/payout/retry': () => import('../server/nowpayments-routes/payout-retry.js'),
+  'nowpayments/seller/wallet': () => import('../server/nowpayments-routes/seller-wallet.js'),
+  'cron/nowpayments-payouts': () => import('./cron/nowpayments-payouts.js'),
   'crypto/seller-wallet': () => import('../server/routes/crypto-seller-wallet.js'),
   'crypto/booking-payment-intent': () => import('../server/routes/crypto-booking-payment-intent.js'),
   'crypto/verify-booking-payment': () => import('../server/routes/crypto-verify-booking-payment.js'),
@@ -74,7 +80,7 @@ export default async function handler(req: any, res: any) {
   const loader = routes[key];
   if (!loader) return res.status(404).json({ error: 'API route not found.' });
 
-  if (key !== 'whop/webhook') {
+  if (key !== 'whop/webhook' && key !== 'nowpayments/webhook') {
     try { await parseJsonBody(req); }
     catch { return res.status(400).json({ error: 'Invalid JSON request body.' }); }
   }
