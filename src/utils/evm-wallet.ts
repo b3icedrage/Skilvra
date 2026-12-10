@@ -179,7 +179,12 @@ export function prepareWalletConnectWallet(projectId: string): Promise<void> {
   return reownAppKitPromise.then(() => undefined);
 }
 
-export function openWalletConnectModal(): void {\n  if (!reownAppKitInstance) throw new Error('Wallet connector is still initializing. Please try again.');\n  reownAppKitInstance.open({ view: 'Connect' });\n}\n\nexport async function connectWalletConnectWallet(projectId: string): Promise<{
+export function openWalletConnectModal(): void {
+  if (!reownAppKitInstance) throw new Error('Wallet connector is still initializing. Please try again.');
+  reownAppKitInstance.open({ view: 'Connect' });
+}
+
+export async function connectWalletConnectWallet(projectId: string): Promise<{
   provider: Eip1193Provider;
   address: string;
   chainId: string;
