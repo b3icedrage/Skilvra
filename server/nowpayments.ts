@@ -10,21 +10,24 @@ async function npRequest(path: string, init: RequestInit = {}) {
  return body;
 }
 function tickerOf(v:any):string { if(typeof v==='string') return v.trim().toLowerCase(); if(v&&typeof v==='object') return String(v.currency??v.code??v.ticker??v.id??'').trim().toLowerCase(); return ''; }
-function currencyInfo(currency:string) {
- if(currency.includes('cusd')) return {label:'cUSD',network:'Celo'};
- const label=currency.includes('usdc')?'USDC':'USDT';
- const network=currency.includes('trc20')?'TRON':currency.includes('bsc')?'BNB Smart Chain':currency.includes('matic')||currency.includes('polygon')?'Polygon':currency.includes('sol')?'Solana':currency.includes('erc20')?'Ethereum':currency==='usdc'?'Network selected by NOWPayments':'Network specified by NOWPayments';
+function currencyInfo(currency:string, raw?:any) {
+ const ticker=currency.toLowerCase();
+ const label=String(raw?.name??raw?.label??ticker.toUpperCase());
+ const explicitNetwork=String(raw?.network??raw?.network_name??raw?.chain??'').trim();
+ const network=explicitNetwork || (ticker.includes('trc20')?'TRON':ticker.includes('bsc')?'BNB Smart Chain':ticker.includes('matic')||ticker.includes('polygon')?'Polygon':ticker.includes('sol')?'Solana':ticker.includes('erc20')?'Ethereum':ticker.includes('btc')?'Bitcoin':ticker.includes('eth')?'Ethereum':ticker.includes('ltc')?'Litecoin':ticker.includes('doge')?'Dogecoin':ticker.includes('xrp')?'XRP Ledger':ticker.includes('ada')?'Cardano':ticker.includes('dot')?'Polkadot':ticker.includes('avax')?'Avalanche':ticker.includes('cusd')?'Celo':'Network specified by NOWPayments');
  return {label,network};
 }
-export async function getSupportedStablecoins() {
+export async function getSupportedCurrencies() {
  const data=await npRequest('/merchant/coins');
  const raw=Array.isArray(data)?data:Array.isArray(data.currencies)?data.currencies:Array.isArray(data.selectedCurrencies)?data.selectedCurrencies:Array.isArray(data.coins)?data.coins:[];
- const unique=[...new Set(raw.map(tickerOf).filter((c:string)=>c==='cusd'||c.includes('usdc')||c.includes('usdt')))] as string[];
- return unique.map(currency=>({currency,...currencyInfo(currency)}));
+ const unique=new Map<string,any>();
+ for(const item of raw){const ticker=tickerOf(item);if(ticker&&!unique.has(ticker))unique.set(ticker,item);}
+ return [...unique.entries()].map(([currency,item])=>({currency,...currencyInfo(currency,item)})).sort((a,b)=>a.label.localeCompare(b.label)||a.currency.localeCompare(b.currency));
 }
+export async function getSupportedStablecoins() { return (await getSupportedCurrencies()).filter(x=>x.currency.includes('usdc')||x.currency.includes('usdt')||x.currency.includes('cusd')); }
 export async function assertSupportedStablecoin(currency:string) {
  const normalized=currency.trim().toLowerCase(); if(!normalized) throw new Error('Choose a stablecoin and network.');
- const available=await getSupportedStablecoins(); if(!available.some(x=>x.currency===normalized)) throw new Error('That stablecoin/network is not enabled for your NOWPayments merchant account.');
+ const available=await getSupportedCurrencies(); if(!available.some(x=>x.currency===normalized)) throw new Error('That currency/network is not enabled for your NOWPayments merchant account.');
  return normalized;
 }
 export async function createInvoice(input:{priceAmount:number;orderId:string;description:string;payCurrency:string;callbackUrl:string;successUrl:string;cancelUrl:string}) {
