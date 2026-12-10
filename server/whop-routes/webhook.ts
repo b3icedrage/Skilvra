@@ -1,7 +1,6 @@
 import { adminDb, adminDefaultDb } from '../../server/firebase-admin.js';
 import type { DocumentReference, DocumentSnapshot } from 'firebase-admin/firestore';
 import { verifyWhopWebhookSignature } from '../../server/whop.js';
-import { transferBookingToSeller } from '../../server/payouts.js';
 import { resolvePayoutSettlementStatus } from '../../shared/marketplace-ledger.js';
 
 export const config = { api: { bodyParser: false } };
@@ -223,6 +222,8 @@ export default async function handler(req: any, res: any) {
       }
     }
     if (!bookingRef || !booking) return res.status(200).json({ received: true, ignored: true });
+    // Whop remains the subscription provider only. New booking payments are handled by NOWPayments.
+    if (booking.paymentProvider !== 'nowpayments') return res.status(200).json({ received: true, ignored: true });
     const resolvedBookingRef = bookingRef;
     const amountCents = Math.round(Math.abs(Number(payment.amount_charged?.amount)) * 100);
     const currency = String(payment.currency ?? payment.amount_charged?.currency ?? '').toLowerCase();
