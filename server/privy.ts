@@ -22,7 +22,7 @@ export const PRIVY_NETWORKS: PrivyNetwork[] = [
   { id: 'polygon', label: 'Polygon', family: 'evm', chainType: 'ethereum', caip2: 'eip155:137', nativeAsset: 'POL', automaticTokenTransfers: false },
   { id: 'arbitrum', label: 'Arbitrum One', family: 'evm', chainType: 'ethereum', caip2: 'eip155:42161', nativeAsset: 'ETH', automaticTokenTransfers: false },
   { id: 'optimism', label: 'Optimism', family: 'evm', chainType: 'ethereum', caip2: 'eip155:10', nativeAsset: 'ETH', automaticTokenTransfers: false },
-  { id: 'solana', label: 'Solana', family: 'solana', chainType: 'solana', caip2: 'solana:mainnet', nativeAsset: 'SOL', automaticTokenTransfers: false },
+  { id: 'solana', label: 'Solana', family: 'solana', chainType: 'solana', caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', nativeAsset: 'SOL', automaticTokenTransfers: false },
   { id: 'bitcoin', label: 'Bitcoin', family: 'bitcoin', chainType: 'bitcoin-segwit', caip2: 'bip122:000000000019d6689c085ae165831e93', nativeAsset: 'BTC', automaticTokenTransfers: false },
 ];
 
