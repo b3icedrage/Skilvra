@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 type Handler = (req: any, res: any) => any;
 type RouteLoader = () => Promise<{ default: Handler }>;
 
-const routes: Record<string, RouteLoader> = {
+const routes: Record<string, RouteLoader> = {\n  'stripe/connect': () => import('../server/stripe-routes/connect.js'),\n  'stripe/booking-checkout': () => import('../server/stripe-routes/booking-checkout.js'),\n  'stripe/webhook': () => import('../server/stripe-routes/webhook.js'),
   'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
   'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
   'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
@@ -72,7 +72,7 @@ export default async function handler(req: any, res: any) {
   const loader = routes[key];
   if (!loader) return res.status(404).json({ error: 'API route not found.' });
 
-  if (key !== 'whop/webhook' && key !== 'nowpayments/webhook') {
+  if (key !== 'whop/webhook' && key !== 'nowpayments/webhook' && key !== 'stripe/webhook') {
     try { await parseJsonBody(req); }
     catch { return res.status(400).json({ error: 'Invalid JSON request body.' }); }
   }
