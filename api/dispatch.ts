@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http';
 type Handler = (req: any, res: any) => any;
 type RouteLoader = () => Promise<{ default: Handler }>;
 
-const routes: Record<string, RouteLoader> = {
+const routes: Record<string, RouteLoader> = {\n  'monitor/sites': () => import('../server/routes/monitor-sites.js'),\n  'cron/monitor-sites': () => import('../server/routes/monitor-sites-cron.js'),
   'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
   'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
   'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
