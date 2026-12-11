@@ -3,7 +3,10 @@ import type { IncomingMessage } from 'node:http';
 type Handler = (req: any, res: any) => any;
 type RouteLoader = () => Promise<{ default: Handler }>;
 
-const routes: Record<string, RouteLoader> = {\n  'stripe/connect': () => import('../server/stripe-routes/connect.js'),\n  'stripe/booking-checkout': () => import('../server/stripe-routes/booking-checkout.js'),\n  'stripe/webhook': () => import('../server/stripe-routes/webhook.js'),
+const routes: Record<string, RouteLoader> = {
+  'stripe/connect': () => import('../server/stripe-routes/connect.js'),
+  'stripe/booking-checkout': () => import('../server/stripe-routes/booking-checkout.js'),
+  'stripe/webhook': () => import('../server/stripe-routes/webhook.js'),
   'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
   'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
   'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
