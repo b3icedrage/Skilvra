@@ -1,26 +1,78 @@
-import React, { useEffect, useState } from 'react';
-import { Check, LockKeyhole, ShieldCheck, X } from 'lucide-react';
-import { formatCurrencyCents } from '../utils/marketplace';
-type CurrencyOption={currency:string;label:string;network:string};
-interface EscrowCheckoutModalProps {open:boolean;bookingId:string;amountCents:number;serviceTotalCents:number;platformFeeCents:number;serviceLabel:string;busy?:boolean;onClose:()=>void;onConfirm:(payCurrency:string)=>Promise<void>;}
-export function EscrowCheckoutModal({open,bookingId,amountCents,serviceTotalCents,platformFeeCents,serviceLabel,busy=false,onClose,onConfirm}:EscrowCheckoutModalProps){
- const [consent,setConsent]=useState(false),[error,setError]=useState(''),[currencies,setCurrencies]=useState<CurrencyOption[]>([]),[payCurrency,setPayCurrency]=useState(''),[loading,setLoading]=useState(false),[reload,setReload]=useState(0);
- useEffect(()=>{if(!open)return;let active=true;const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),15000);setLoading(true);setError('');setCurrencies([]);setPayCurrency('');fetch('/api/nowpayments/currencies?bookingId=' + encodeURIComponent(bookingId),{signal:controller.signal,cache:'no-store'}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Crypto payment options unavailable.');return d.currencies as CurrencyOption[];}).then(items=>{if(!active)return;const list=Array.isArray(items)?items:[];setCurrencies(list);setPayCurrency(list[0]?.currency||'');if(!list.length)setError("The seller's selected payout currency is not currently available from NOWPayments. Ask the seller to choose and validate another enabled currency.");}).catch(e=>{if(active)setError(e instanceof Error&&e.name==='AbortError'?'NOWPayments took too long to respond. Tap Retry to try again.':e instanceof Error?e.message:'Could not load payment currencies.');}).finally(()=>{window.clearTimeout(timeout);if(active)setLoading(false);});return()=>{active=false;window.clearTimeout(timeout);controller.abort();};},[open,bookingId,reload]);
- if(!open)return null;
- const confirm=async()=>{if(!consent||busy||!payCurrency)return;setError('');try{await onConfirm(payCurrency);}catch(e){setError(e instanceof Error?e.message:'Unable to open secure checkout.');}};
- return <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="escrow-checkout-title">
-  <section className="flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl">
-   <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 sm:hidden"/>
-   <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">NOWPayments secure checkout</p><h2 id="escrow-checkout-title" className="mt-1 text-lg font-bold text-slate-950">Booking Payment</h2></div><button onClick={onClose} aria-label="Close checkout" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X className="h-5 w-5"/></button></header>
-   <div className="space-y-5 overflow-y-auto px-5 py-5">
-    <div className="grid grid-cols-3 gap-2 text-center">{['Service Delivered','Pay with crypto','Seller payout'].map((label,index)=><div key={label} className="relative">{index>0&&<span className="absolute right-1/2 top-4 -z-0 h-px w-full bg-slate-200"/>}<span className={`relative mx-auto flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${index===0?'bg-emerald-50 text-emerald-700':index===1?'bg-indigo-600 text-white':'bg-slate-100 text-slate-500'}`}>{index===0?<Check className="h-4 w-4"/>:index+1}</span><span className="mt-2 block text-[10px] font-medium leading-tight text-slate-600">{label}</span></div>)}</div>
-    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs font-semibold text-slate-500">Service</p><p className="mt-1 text-sm font-semibold text-slate-900">{serviceLabel}</p><div className="mt-4 space-y-2 border-t border-slate-200 pt-3 text-sm"><div className="flex justify-between"><span className="text-slate-600">Service Total</span><strong className="tabular-nums text-slate-950">{formatCurrencyCents(serviceTotalCents)}</strong></div><div className="flex justify-between"><span className="text-slate-600">Platform fee (deducted from seller)</span><strong className="tabular-nums text-slate-700">{formatCurrencyCents(platformFeeCents)}</strong></div><div className="flex justify-between border-t border-slate-200 pt-2"><span className="font-semibold text-slate-800">Total due</span><strong className="tabular-nums text-slate-950">{formatCurrencyCents(amountCents)}</strong></div></div></div>
-    <label className="block text-sm font-semibold text-slate-800">Seller's payout currency and network<select value={payCurrency} onChange={e=>setPayCurrency(e.target.value)} disabled={loading||!currencies.length||busy} className="mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900">{currencies.length?currencies.map(item=><option key={item.currency} value={item.currency}>{item.label} · {item.network} ({item.currency})</option>):<option value="">{loading?'Loading supported currencies…':'No payment currencies available'}</option>}</select></label>
-    <div className="flex items-start gap-2 rounded-lg bg-indigo-50 p-3 text-xs leading-5 text-indigo-800"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0"/><p>NOWPayments may add its own processing or network fee at checkout. Review the final amount on the NOWPayments page before confirming. Payment is confirmed only after a verified provider notification; seller payout follows confirmation and Skilvra's checks.</p></div>
-    <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-700"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"/><span>I agree to Skilvra's <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-indigo-600 underline">Terms</a> and <a href="/refund-policy" target="_blank" rel="noreferrer" className="font-semibold text-indigo-600 underline">Escrow &amp; Refund Policy</a>.</span></label>
-    {error&&<div role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700"><p>{error}</p>{!loading&&<button type="button" onClick={()=>setReload(value=>value+1)} className="mt-2 font-semibold underline">Retry currency lookup</button>}</div>}
-   </div>
-   <footer className="border-t border-slate-100 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"><button disabled={!consent||busy||!payCurrency||!currencies.length} onClick={()=>void confirm()} className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"><LockKeyhole className="h-4 w-4"/>{busy?'Opening secure checkout…':'Approve & Pay'}</button><p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-slate-400"><Check className="h-3 w-3"/>Payment processed by NOWPayments</p></footer>
-  </section>
- </div>;
+import React, { useState } from 'react';
+
+interface EscrowCheckoutModalProps {
+  open: boolean;
+  bookingId: string;
+  amountCents: number;
+  serviceTotalCents: number;
+  platformFeeCents: number;
+  serviceLabel: string;
+  busy?: boolean;
+  onClose: () => void;
+  onConfirm: (payCurrency: string) => Promise<void>;
+}
+
+export function EscrowCheckoutModal({
+  open,
+  serviceTotalCents,
+  serviceLabel,
+  busy = false,
+  onClose,
+  onConfirm,
+}: EscrowCheckoutModalProps) {
+  const [consent, setConsent] = useState(false);
+  const [error, setError] = useState('');
+  if (!open) return null;
+
+  const grossCents = Math.max(0, Math.round(serviceTotalCents));
+  const platformFeeCents = Math.round(grossCents * 0.15);
+  const creatorShareCents = grossCents - platformFeeCents;
+  const money = (cents: number) => '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const confirm = async () => {
+    if (!consent || busy) return;
+    setError('');
+    try {
+      await onConfirm('usd');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to open Stripe checkout.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="stripe-checkout-title">
+      <section className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white text-slate-950 shadow-2xl sm:rounded-2xl">
+        <header className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Stripe secure checkout</p>
+            <h2 id="stripe-checkout-title" className="mt-1 text-lg font-bold">Review service payment</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close checkout" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">✕</button>
+        </header>
+        <div className="space-y-4 px-5 py-5">
+          <div>
+            <p className="text-xs text-slate-500">Service</p>
+            <p className="mt-1 text-sm font-semibold">{serviceLabel}</p>
+          </div>
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+            <div className="flex justify-between gap-4"><span className="text-slate-600">Total charged</span><strong>{money(grossCents)}</strong></div>
+            <div className="flex justify-between gap-4"><span className="text-slate-600">Creator receives (85%)</span><strong>{money(creatorShareCents)}</strong></div>
+            <div className="flex justify-between gap-4"><span className="text-slate-600">SKILVRA fee (15%)</span><strong>{money(platformFeeCents)}</strong></div>
+          </div>
+          <p className="rounded-lg bg-indigo-50 p-3 text-xs leading-5 text-indigo-800">You will continue to Stripe to enter your payment details. The creator's share is transferred to their connected Stripe account; bank payout timing and any Stripe processing or currency-conversion fees are handled separately by Stripe.</p>
+          <label className="flex cursor-pointer items-start gap-3 text-xs leading-5 text-slate-700">
+            <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600"/>
+            <span>I have reviewed the total and the 85% creator / 15% SKILVRA split, and agree to the service payment terms.</span>
+          </label>
+          {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</p>}
+        </div>
+        <footer className="border-t border-slate-100 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <button type="button" disabled={!consent || busy || grossCents < 100} onClick={() => void confirm()} className="flex h-[52px] w-full items-center justify-center rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+            {busy ? 'Opening Stripe checkout…' : 'Continue to Stripe'}
+          </button>
+          <p className="mt-2 text-center text-[11px] text-slate-400">Payment is processed securely by Stripe.</p>
+        </footer>
+      </section>
+    </div>
+  );
 }
