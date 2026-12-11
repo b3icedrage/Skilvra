@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
+import type { DocumentReference } from 'firebase-admin/firestore';
 
 export type MonitorResult = {
   status: 'up' | 'down';
@@ -281,4 +282,24 @@ export async function createHealthReport(input: {
   } catch {
     return fallback;
   }
+}
+
+
+export async function appendCheckHistory(ref: DocumentReference, result: MonitorResult): Promise<void> {
+  const history = ref.collection('history');
+  await history.add({ ...result, recordedAt: result.checkedAt });
+  const retained = await history.orderBy('recordedAt', 'desc').limit(101).get();
+  if (retained.size > 100) {
+    const batch = ref.firestore.batch();
+    retained.docs.slice(100).forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+  }
+}
+
+export async function deleteMonitoredSite(ref: DocumentReference): Promise<void> {
+  const history = await ref.collection('history').limit(100).get();
+  const batch = ref.firestore.batch();
+  history.docs.forEach((doc) => batch.delete(doc.ref));
+  batch.delete(ref);
+  await batch.commit();
 }
