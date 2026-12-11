@@ -816,6 +816,7 @@ function MarketplaceApp() {
     const intent = await response.json().catch(() => ({})) as {
       sellerAddress?: string; platformAddress?: string; amountUsdc?: string;
       sellerPercent?: number; platformPercent?: number; error?: string;
+      buyerAddress?: string; splitAddress?: string; createTxHash?: string; transferTxHash?: string; distributeTxHash?: string;
     };
     if (!response.ok || !intent.sellerAddress || !intent.platformAddress || !intent.amountUsdc) {
       throw new Error(intent.error || 'Could not prepare Base USDC checkout.');
@@ -829,6 +830,11 @@ function MarketplaceApp() {
         amountUsdc: intent.amountUsdc,
         sellerPercent: Number(intent.sellerPercent),
         platformPercent: Number(intent.platformPercent),
+        buyerAddress: intent.buyerAddress,
+        splitAddress: intent.splitAddress,
+        createTxHash: intent.createTxHash,
+        transferTxHash: intent.transferTxHash,
+        distributeTxHash: intent.distributeTxHash,
       },
     });
     window.alert('Base USDC payment verified. The seller and Skilvra have received their shares.');
