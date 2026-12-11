@@ -1,4 +1,5 @@
 import { adminDb, adminDefaultDb } from '../../server/firebase-admin.js';
+import { FieldValue } from 'firebase-admin/firestore';
 import { verifyNowPaymentsSignature } from '../../server/nowpayments.js';
 export const config={api:{bodyParser:false}};
 async function readRawBody(req:any):Promise<string>{if(Buffer.isBuffer(req.body))return req.body.toString('utf8');const chunks:Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk));return Buffer.concat(chunks).toString('utf8');}
@@ -11,6 +12,29 @@ export default async function handler(req:any,res:any) {
    const paymentId=String(payload.payment_id);
    if(String(payload.payment_status??'').toLowerCase()!=='finished') return res.status(200).json({received:true,ignored:true,paymentStatus:payload.payment_status});
    const verified=payload;
+   const orderId=String(verified.order_id??'');
+   if(/^skp_[A-Za-z0-9_-]{8,80}$/.test(orderId)) {
+    const db=adminDb(),orderRef=db.collection('creatorOrders').doc(orderId),eventRef=db.collection('nowPaymentsEvents').doc(paymentId);
+    const orderSnap=await orderRef.get();
+    if(!orderSnap.exists) return res.status(200).json({received:true,ignored:true});
+    const order=orderSnap.data()!;
+    const invoiceId=String(verified.invoice_id??payload.invoice_id??'');
+    if(order.paymentProvider!=='nowpayments'||order.invoiceCreationStatus!=='ready'||order.paymentStatus!=='pending'||String(order.nowPaymentsInvoiceId??'')!==invoiceId||
+       Math.round(Number(verified.price_amount)*100)!==Number(order.grossCents)||
+       String(verified.price_currency??'').toLowerCase()!=='usd') {
+      return res.status(200).json({received:true,ignored:true,reason:'Payment does not match stored marketplace invoice.'});
+    }
+    await db.runTransaction(async tx=>{
+      const fresh=await tx.get(orderRef),seen=await tx.get(eventRef);
+      if(!fresh.exists||seen.exists)return;
+      const current=fresh.data()!;
+      if(current.paymentStatus==='paid'||current.paymentProvider!=='nowpayments'||String(current.nowPaymentsInvoiceId??'')!==invoiceId)return;
+      tx.create(eventRef,{paymentId,orderId,status:'finished',kind:'creator-marketplace',createdAt:new Date()});
+      tx.update(orderRef,{paymentStatus:'paid',nowPaymentsPaymentId:paymentId,payCurrency:String(verified.pay_currency??payload.pay_currency??''),paidAt:new Date(),earningStatus:'pending_settlement',updatedAt:new Date()});
+      tx.update(db.collection('creatorProducts').doc(String(current.productId)),{salesCount:FieldValue.increment(1),updatedAt:new Date()});
+    });
+    return res.status(200).json({received:true,paymentStatus:'paid',earningStatus:'pending_settlement',automaticPayout:false});
+   }
    const bookingId=String(verified.order_id??'');
    if(!/^bk_[A-Za-z0-9_-]+$/.test(bookingId)) return res.status(200).json({received:true,ignored:true});
    const db=adminDb(),bookingRef=db.collection('bookings').doc(bookingId),eventRef=db.collection('nowPaymentsEvents').doc(paymentId);

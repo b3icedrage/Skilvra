@@ -5,6 +5,7 @@ type RouteLoader = () => Promise<{ default: Handler }>;
 
 const routes: Record<string, RouteLoader> = {
   'monitor/sites': () => import('../server/routes/monitor-sites.js'),
+  'marketplace': () => import('../server/routes/creator-marketplace.js'),
   'cron/monitor-sites': () => import('../server/routes/monitor-sites-cron.js'),
   'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
   'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
