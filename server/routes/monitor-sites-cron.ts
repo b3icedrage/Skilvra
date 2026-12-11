@@ -7,7 +7,8 @@ export default async function handler(req: any, res: any) {
   try {
     const snapshot = await adminDb().collectionGroup('monitoredSites').limit(200).get();
     let checked = 0, up = 0, down = 0, failed = 0, alertsSent = 0;
-    const work = snapshot.docs.map(async (doc) => {
+    for (let offset = 0; offset < snapshot.docs.length; offset += 8) {
+      await Promise.all(snapshot.docs.slice(offset, offset + 8).map(async (doc) => {
       try {
         const data = doc.data();
         const userRef = doc.ref.parent.parent;
@@ -40,8 +41,8 @@ export default async function handler(req: any, res: any) {
         failed++;
         console.error('SKILVRA scheduled website check failed:', doc.id, error);
       }
-    });
-    await Promise.all(work);
+      }));
+    }
     return res.status(200).json({
       checked, up, down, failed, alertsSent,
       cadence: 'daily',
