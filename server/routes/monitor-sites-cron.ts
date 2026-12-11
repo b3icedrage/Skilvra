@@ -5,7 +5,7 @@ export default async function handler(req: any, res: any) {
   const secret = process.env.CRON_SECRET?.trim();
   if (!secret || req.headers.authorization !== 'Bearer ' + secret) return res.status(401).json({ error: 'Unauthorized' });
   try {
-    const snapshot = await adminDb().collectionGroup('monitoredSites').limit(200).get();
+    const snapshot = await adminDb().collectionGroup('monitoredSites').orderBy('checkedAt', 'asc').limit(24).get();
     let checked = 0, up = 0, down = 0, failed = 0, alertsSent = 0;
     for (let offset = 0; offset < snapshot.docs.length; offset += 8) {
       await Promise.all(snapshot.docs.slice(offset, offset + 8).map(async (doc) => {
@@ -46,7 +46,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       checked, up, down, failed, alertsSent,
       cadence: 'daily',
-      note: 'Vercel Hobby runs this scheduled check once per day. Manual checks and link scans are available from the dashboard.',
+      note: 'Vercel Hobby runs once per day and checks the 24 oldest website checks first. Manual checks and link scans are available from the dashboard.',
     });
   } catch (error) {
     console.error('SKILVRA monitoring cron failed:', error);
