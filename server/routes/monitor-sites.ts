@@ -20,7 +20,7 @@ function validSiteId(value: unknown): string | null {
 }
 
 async function notifyTransition(settings: DocumentData | undefined, site: DocumentData, previous: string, next: string) {
-  if (!settings?.enabled || !settings?.email || previous === next) return;
+  if (!settings?.enabled || !settings?.email || !['up', 'down'].includes(previous) || previous === next) return;
   const subject = next === 'down' ? 'SKILVRA alert: ' + site.label + ' is down' : 'SKILVRA recovery: ' + site.label + ' is online';
   const message = next === 'down'
     ? site.label + ' (' + site.url + ') is currently unavailable. Last error: ' + (site.lastError || 'No HTTP response') + '. Checked at ' + site.checkedAt + '.'
