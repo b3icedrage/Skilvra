@@ -19,7 +19,7 @@ export default async function handler(req:any,res:any) {
     if(!orderSnap.exists) return res.status(200).json({received:true,ignored:true});
     const order=orderSnap.data()!;
     const invoiceId=String(verified.invoice_id??payload.invoice_id??'');
-    if(order.paymentProvider!=='nowpayments'||String(order.nowPaymentsInvoiceId??'')!==invoiceId||
+    if(order.paymentProvider!=='nowpayments'||order.invoiceCreationStatus!=='ready'||order.paymentStatus!=='pending'||String(order.nowPaymentsInvoiceId??'')!==invoiceId||
        Math.round(Number(verified.price_amount)*100)!==Number(order.grossCents)||
        String(verified.price_currency??'').toLowerCase()!=='usd') {
       return res.status(200).json({received:true,ignored:true,reason:'Payment does not match stored marketplace invoice.'});
