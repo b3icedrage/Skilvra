@@ -14,6 +14,7 @@ interface BookingsViewProps {
   onUpdateBookingStatus: (bookingId: string, nextStatus: BookingStatus) => Promise<void>;
   onSellerDelivered: (bookingId: string, expiresAt: Date) => Promise<void>;
   onApproveAndPay: (bookingId: string, payCurrency: string) => Promise<void>;
+  onBaseUsdcPay: (bookingId: string) => Promise<void>;
   onRetryPayout: (bookingId: string) => Promise<void>;
   onExploreDirectory: () => void;
 }
@@ -26,6 +27,7 @@ export function BookingsView({
   onUpdateBookingStatus,
   onSellerDelivered,
   onApproveAndPay,
+  onBaseUsdcPay,
   onRetryPayout,
   onExploreDirectory,
 }: BookingsViewProps) {
@@ -281,6 +283,12 @@ export function BookingsView({
         platformFeeCents={checkoutBooking?.platformFeeCents ?? 0}
         serviceLabel={checkoutBooking?.taskSummary ?? 'Service booking'}
         onClose={() => setCheckoutBooking(null)}
+        onBaseConfirm={async () => {
+          if (!checkoutBooking) return;
+          setBusyId(checkoutBooking.id);
+          try { await onBaseUsdcPay(checkoutBooking.id); setCheckoutBooking(null); }
+          finally { setBusyId(null); }
+        }}
         onConfirm={async (payCurrency) => {
           if (!checkoutBooking) return;
           setBusyId(checkoutBooking.id);
