@@ -40,6 +40,7 @@ export default async function handler(req: any, res: any) {
     const booking = bookingSnap.data()!, intent = intentSnap.data()!;
     if (booking.clientId !== user.uid || intent.buyerUid !== user.uid) return res.status(403).json({ error: 'Only the booking buyer can verify this payment.' });
     if (booking.paymentStatus === 'paid' || intent.status === 'paid') return res.status(200).json({ verified: true, alreadyPaid: true });
+    if (intent.buyerAddress && String(intent.buyerAddress).toLowerCase() !== buyerAddress.toLowerCase()) return res.status(403).json({ error: 'Payment wallet does not match the saved checkout.' });
     if (booking.status !== 'delivered' || booking.paymentStatus !== 'pending') return res.status(409).json({ error: 'Booking is no longer awaiting payment.' });
     if (String(intent.sellerAddress).toLowerCase() === String(intent.platformAddress).toLowerCase()) return res.status(409).json({ error: 'Seller and platform wallet addresses must be different.' });
 
@@ -77,7 +78,7 @@ export default async function handler(req: any, res: any) {
     const platformAmount = BigInt(intent.platformFeeCents) * 10_000n;
     const distributionTransfers = transfers(distributeReceipt);
     const sellerPaid = distributionTransfers.some((t: { from: string; to: string; value: bigint }) => t.from === split && t.to === String(intent.sellerAddress).toLowerCase() && t.value === sellerAmount);
-    const platformPaid = platformAmount === 0n || distributionTransfers.some(t => t.from === split && t.to === String(intent.platformAddress).toLowerCase() && t.value === platformAmount);
+    const platformPaid = platformAmount === 0n || distributionTransfers.some((t: { from: string; to: string; value: bigint }) => t.from === split && t.to === String(intent.platformAddress).toLowerCase() && t.value === platformAmount);
     if (!sellerPaid || !platformPaid) return res.status(409).json({ error: 'The distribution transaction did not pay both configured recipients the expected USDC amounts.' });
 
     await db.runTransaction(async tx => {
