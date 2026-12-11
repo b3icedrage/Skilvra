@@ -13,7 +13,8 @@
       "destination": "/api/dispatch?path=:path*"
     }
   ],
-  "crons": [\n    { "path": "/api/cron/monitor-sites", "schedule": "0 6 * * *" },
+  "crons": [
+    { "path": "/api/cron/monitor-sites", "schedule": "0 6 * * *" },
     {
       "path": "/api/cron/expire-deliverables",
       "schedule": "0 0 * * *"
