@@ -1,5 +1,5 @@
 import { adminDb } from '../firebase-admin.js';
-import { checkWebsite, normalizeTarget, sendMonitorEmail } from '../monitoring.js';
+import { appendCheckHistory, checkWebsite, normalizeTarget, sendMonitorEmail } from '../monitoring.js';
 
 export default async function handler(req: any, res: any) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -19,7 +19,7 @@ export default async function handler(req: any, res: any) {
         const failures = result.status === 'down' ? Number(data.consecutiveFailures ?? 0) + 1 : 0;
         const updated = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
         await doc.ref.update(updated);
-        await doc.ref.collection('history').add({ ...result, recordedAt: result.checkedAt });
+        await appendCheckHistory(doc.ref, result);
         checked++;
         if (result.status === 'up') up++; else down++;
         const settings = settingsSnap.exists ? settingsSnap.data() : undefined;
