@@ -1,5 +1,5 @@
 import { adminDb, verifyFirebaseRequest, FirebaseRequestAuthError } from '../firebase-admin.js';
-import type { DocumentData } from 'firebase-admin/firestore';
+import type { DocumentData, DocumentReference } from 'firebase-admin/firestore';
 import { checkWebsite, normalizeTarget, scanInternalLinks, sendMonitorEmail, createHealthReport } from '../monitoring.js';
 
 function publicSite(id: string, data: DocumentData) {
@@ -32,7 +32,7 @@ async function notifyTransition(settings: DocumentData | undefined, site: Docume
   }
 }
 
-async function saveCheck(ref: FirebaseFirestore.DocumentReference, previous: DocumentData, result: Awaited<ReturnType<typeof checkWebsite>>, settings?: DocumentData) {
+async function saveCheck(ref: DocumentReference, previous: DocumentData, result: Awaited<ReturnType<typeof checkWebsite>>, settings?: DocumentData) {
   const failures = result.status === 'down' ? Number(previous.consecutiveFailures ?? 0) + 1 : 0;
   const updated = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
   await ref.update(updated);
