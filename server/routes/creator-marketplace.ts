@@ -75,6 +75,18 @@ export default async function handler(req: any, res: any) {
 
     const user = await verifyFirebaseRequest(req);
 
+    if (action === 'report-order') {
+      const orderId = cleanText(req.body?.orderId, 100);
+      const reason = cleanText(req.body?.reason, 1000);
+      if (!/^skp_[A-Za-z0-9_-]{8,80}$/.test(orderId) || reason.length < 15) return res.status(400).json({ error: 'Choose the order and explain the issue in at least 15 characters.' });
+      const orderRef = orders().doc(orderId), snap = await orderRef.get();
+      if (!snap.exists || snap.data()?.buyerId !== user.uid) return res.status(404).json({ error: 'Order not found.' });
+      if (snap.data()?.paymentStatus !== 'paid') return res.status(409).json({ error: 'Only paid orders can be reported.' });
+      if (snap.data()?.disputeStatus === 'open') return res.status(409).json({ error: 'A report is already open for this order.' });
+      await orderRef.update({ disputeStatus: 'open', earningStatus: 'on_hold', reportReason: reason, reportedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+      return res.status(200).json({ reported: true, earningStatus: 'on_hold' });
+    }
+
     if (action === 'create-product') {
       const title = cleanText(req.body?.title, 90);
       const description = cleanText(req.body?.description, 1200);
@@ -83,6 +95,7 @@ export default async function handler(req: any, res: any) {
       const priceCents = Number(req.body?.priceCents);
       const promoterRatePercent = Number(req.body?.promoterRatePercent ?? 15);
       const categories = ['Templates', 'E-books', 'Courses', 'Design', 'Software', 'AI tools', 'Other'];
+      if (req.body?.rightsConfirmed !== true) return res.status(400).json({ error: 'Confirm that you own or have permission to distribute this product.' });
       if (title.length < 3 || description.length < 20 || !categories.includes(category)) return res.status(400).json({ error: 'Add a clear title, at least 20 characters of description, and a valid category.' });
       if (!Number.isSafeInteger(priceCents) || priceCents < 100 || priceCents > 5_000_000) return res.status(400).json({ error: 'Price must be between $1 and $50,000 USD.' });
       try { calculateCreatorMarketplaceSplit(priceCents, promoterRatePercent, 15); } catch (e) { return res.status(400).json({ error: e instanceof Error ? e.message : 'Invalid commission.' }); }
