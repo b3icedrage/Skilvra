@@ -35,6 +35,8 @@ export default async function handler(req: any, res: any) {
     const snap = await intentRef.get();
     if (!snap.exists) return res.status(404).json({ error: 'Payment intent not found.' });
     const intent = snap.data()!;
+    const bookingSnap = await db.collection('bookings').doc(bookingId).get();
+    if (!bookingSnap.exists || bookingSnap.data()?.clientId !== user.uid || bookingSnap.data()?.status !== 'delivered' || bookingSnap.data()?.paymentStatus !== 'pending') return res.status(409).json({ error: 'Booking is no longer awaiting payment.' });
     if (intent.buyerUid !== user.uid || intent.status === 'paid') return res.status(403).json({ error: 'This payment intent cannot be updated.' });
     if (intent.buyerAddress && String(intent.buyerAddress).toLowerCase() !== buyerAddress.toLowerCase()) return res.status(409).json({ error: 'Continue with the same buyer wallet that created this split.' });
     if (intent.splitAddress && String(intent.splitAddress).toLowerCase() !== splitAddress.toLowerCase()) return res.status(409).json({ error: 'This payment intent is already linked to a different split.' });
