@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 
 type Site = { id: string; url: string; label: string; createdAt: number };
-const STORAGE_KEY = 'orvanta.sites.v1';
+const STORAGE_KEY = 'skilvra.sites.v1';
 
 function normalizeUrl(value: string) {
   const raw = value.trim();
@@ -58,7 +58,7 @@ export default function App() {
       setUrl('');
       setLabel('');
       setShowAdd(false);
-      setNotice('Website added to your workspace. Monitoring activation is coming in the next setup step.');
+      setNotice('Website added to your workspace. Website saved. Run a check to see its current status.');
       window.setTimeout(() => setNotice(''), 5000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Please check the website address.');
@@ -70,11 +70,11 @@ export default function App() {
   }
 
   return (
-    <div className="orvanta-shell">
+    <div className="skilvra-shell">
       <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
-        <a className="brand" href="#" aria-label="ORVANTA home">
+        <a className="brand" href="#" aria-label="SKILVRA home">
           <span className="brand-mark"><Radar size={22} strokeWidth={2.2} /></span>
-          <span>ORVANTA<span className="brand-dot">.</span><small>Digital reliability</small></span>
+          <span>SKILVRA<span className="brand-dot">.</span><small>Website reliability</small></span>
         </a>
         <div className="workspace-switch"><span className="workspace-avatar">W</span><span><b>Workspace</b><small>Personal account</small></span><ChevronDown size={16}/></div>
         <p className="nav-label">WORKSPACE</p>
@@ -111,34 +111,34 @@ export default function App() {
           </section>
 
           <section className="hero-panel">
-            <div className="hero-copy"><span className="hero-kicker"><ShieldCheck size={14}/> DIGITAL RELIABILITY, REIMAGINED</span><h2>Know when your<br/><em>online world</em> needs you.</h2><p>Bring your websites into one calm, intelligent workspace. ORVANTA is being set up to watch over your digital presence and help you act before small issues become big problems.</p><button className="button button-light" onClick={() => setShowAdd(true)}>Connect your first website <ArrowUpRight size={16}/></button></div>
+            <div className="hero-copy"><span className="hero-kicker"><ShieldCheck size={14}/> DIGITAL RELIABILITY, REIMAGINED</span><h2>Know when your<br/><em>online world</em> needs you.</h2><p>Bring your websites into one calm, intelligent workspace. SKILVRA is being set up to watch over your digital presence and help you act before small issues become big problems.</p><button className="button button-light" onClick={() => setShowAdd(true)}>Connect your first website <ArrowUpRight size={16}/></button></div>
             <div className="hero-visual" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit-core"><Radar size={43}/></div><div className="float-chip chip-top"><span className="chip-dot cyan"/> Reliability intelligence</div><div className="float-chip chip-bottom"><Activity size={14}/> One view. More control.</div><div className="visual-spark spark-one">✦</div><div className="visual-spark spark-two">✧</div></div>
           </section>
 
           <section className="metrics-grid" aria-label="Workspace summary">
             <Metric icon={<Globe2 size={18}/>} label="Websites added" value={String(hostCount)} note="In this workspace" tone="blue"/>
-            <Metric icon={<Activity size={18}/>} label="Monitoring status" value="Not active" note="Engine setup is next" tone="amber"/>
+            <Metric icon={<Activity size={18}/>} label="Monitoring status" value="Awaiting first check" note="Add a website to begin" tone="amber"/>
             <Metric icon={<Bell size={18}/>} label="Alerts sent" value="—" note="Available after activation" tone="violet"/>
             <Metric icon={<Clock3 size={18}/>} label="Last check" value="—" note="No checks run yet" tone="green"/>
           </section>
 
           <section className="content-grid">
             <div className="panel websites-panel" id="websites">
-              <div className="panel-heading"><div><h3>Your websites</h3><p>Manage the sites you want ORVANTA to look after.</p></div><button className="button button-outline button-small" onClick={() => setShowAdd(true)}><Plus size={15}/> Add site</button></div>
+              <div className="panel-heading"><div><h3>Your websites</h3><p>Manage the sites you want SKILVRA to look after.</p></div><button className="button button-outline button-small" onClick={() => setShowAdd(true)}><Plus size={15}/> Add site</button></div>
               {sites.length === 0 ? <div className="empty-state"><div className="empty-icon"><Globe2 size={25}/></div><h4>Your workspace is ready</h4><p>Add a website to create your monitoring list. Live checks will be enabled once we connect the monitoring engine.</p><button className="button button-primary" onClick={() => setShowAdd(true)}><Plus size={17}/> Add your first website</button></div> : <div className="site-list">{sites.map((site) => <div className="site-row" key={site.id}><span className="site-favicon"><Globe2 size={18}/></span><span className="site-info"><b>{site.label}</b><small>{site.url}</small></span><span className="status-tag status-pending"><span/> Setup pending</span><button className="icon-button remove-button" onClick={() => removeSite(site.id)} aria-label={`Remove ${site.label}`}><X size={17}/></button></div>)}</div>}
             </div>
             <div className="right-column">
-              <div className="panel setup-panel"><div className="panel-heading"><div><h3>Getting started</h3><p>Your launch checklist</p></div><span className="progress-count">1 / 4</span></div><div className="progress-track"><span/></div><div className="checklist"><Checklist done label="Create your ORVANTA workspace"/><Checklist done={hostCount > 0} label="Add your first website"/><Checklist label="Activate automated monitoring"/><Checklist label="Enable AI insights and reports"/></div></div>
+              <div className="panel setup-panel"><div className="panel-heading"><div><h3>Getting started</h3><p>Your launch checklist</p></div><span className="progress-count">1 / 4</span></div><div className="progress-track"><span/></div><div className="checklist"><Checklist done label="Create your SKILVRA workspace"/><Checklist done={hostCount > 0} label="Add your first website"/><Checklist label="Activate automated monitoring"/><Checklist label="Enable AI insights and reports"/></div></div>
               <div className="insight-card" id="insights"><div className="insight-icon"><Sparkles size={18}/></div><div><span className="insight-label">COMING NEXT</span><h3>Intelligence that explains, not overwhelms.</h3><p>AI summaries will turn technical website issues into clear next steps.</p></div><ArrowUpRight className="insight-arrow" size={18}/></div>
             </div>
           </section>
 
-          <footer className="page-footer"><span>© {new Date().getFullYear()} ORVANTA. Built for a more reliable web.</span><span><LockKeyhole size={13}/> Your workspace data stays yours.</span></footer>
+          <footer className="page-footer"><span>© {new Date().getFullYear()} SKILVRA. Built for a more reliable web.</span><span><LockKeyhole size={13}/> Your workspace data stays yours.</span></footer>
         </div>
       </main>
 
       {notice && <div className="toast"><Check size={17}/>{notice}</div>}
-      {showAdd && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}><section className="add-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" onClick={() => setShowAdd(false)} aria-label="Close"><X size={19}/></button><div className="modal-icon"><Link2 size={22}/></div><span className="eyebrow">EXPAND YOUR WORKSPACE</span><h2 id="modal-title">Add a website</h2><p className="modal-description">Save a website to your ORVANTA workspace. Automated monitoring will be connected in the next build step.</p><form onSubmit={addSite}><label htmlFor="site-url">Website address</label><input id="site-url" autoFocus placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} /><label htmlFor="site-label">Display name <span>(optional)</span></label><input id="site-label" placeholder="My business website" value={label} onChange={(e) => setLabel(e.target.value)} />{error && <p className="form-error">{error}</p>}<button className="button button-primary modal-submit" type="submit"><Plus size={17}/> Add website</button></form><p className="modal-footnote"><LockKeyhole size={13}/> This preview saves website entries in this browser only.</p></section></div>}
+      {showAdd && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}><section className="add-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" onClick={() => setShowAdd(false)} aria-label="Close"><X size={19}/></button><div className="modal-icon"><Link2 size={22}/></div><span className="eyebrow">EXPAND YOUR WORKSPACE</span><h2 id="modal-title">Add a website</h2><p className="modal-description">Save a website to your SKILVRA workspace. Automated monitoring will be connected in the next build step.</p><form onSubmit={addSite}><label htmlFor="site-url">Website address</label><input id="site-url" autoFocus placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} /><label htmlFor="site-label">Display name <span>(optional)</span></label><input id="site-label" placeholder="My business website" value={label} onChange={(e) => setLabel(e.target.value)} />{error && <p className="form-error">{error}</p>}<button className="button button-primary modal-submit" type="submit"><Plus size={17}/> Add website</button></form><p className="modal-footnote"><LockKeyhole size={13}/> This preview saves website entries in this browser only.</p></section></div>}
     </div>
   );
 }
