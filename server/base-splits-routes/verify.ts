@@ -1,4 +1,5 @@
 import { createPublicClient, decodeEventLog, http, parseAbiItem } from 'viem';
+import { SplitsClient } from '@0xsplits/splits-sdk';
 import { base } from 'viem/chains';
 import { adminDb, FirebaseRequestAuthError, verifyFirebaseRequest, adminDefaultDb } from '../../server/firebase-admin.js';
 
@@ -50,6 +51,23 @@ export default async function handler(req: any, res: any) {
       publicClient.getBytecode({ address: splitAddress as `0x${string}` }),
     ]);
     if (createReceipt.status !== 'success' || transferReceipt.status !== 'success' || distributeReceipt.status !== 'success' || !splitCode || splitCode === '0x') return res.status(409).json({ error: 'One or more Base transactions are not confirmed successfully.' });
+
+    if (String(createReceipt.from).toLowerCase() !== buyer) return res.status(409).json({ error: 'The split was not created by the booking buyer.' });
+    const splitsClient = new SplitsClient({ chainId: 8453, publicClient });
+    const splitMetadataResult = await splitsClient.splitV2.getSplitMetadataViaProvider({ splitAddress, chainId: 8453 });
+    const splitMetadata = splitMetadataResult.split as any;
+    const recipients = Array.isArray(splitMetadata?.recipients) ? splitMetadata.recipients : [];
+    const sellerRecipient = recipients.find((r: any) => String(r?.recipient?.address ?? '').toLowerCase() === String(intent.sellerAddress).toLowerCase());
+    const platformRecipient = recipients.find((r: any) => String(r?.recipient?.address ?? '').toLowerCase() === String(intent.platformAddress).toLowerCase());
+    const expectedPlatformPercent = Number(intent.feeRatePercent);
+    const expectedSellerPercent = 100 - expectedPlatformPercent;
+    if (splitMetadata?.type !== 'SplitV2' || splitMetadata?.distributeDirection !== 'push' ||
+        String(splitMetadata?.controller?.address ?? '').toLowerCase() !== buyer ||
+        Number(splitMetadata?.distributorFeePercent) !== 0 ||
+        !sellerRecipient || Math.abs(Number(sellerRecipient.percentAllocation) - expectedSellerPercent) > 0.000001 ||
+        (expectedPlatformPercent > 0 && (!platformRecipient || Math.abs(Number(platformRecipient.percentAllocation) - expectedPlatformPercent) > 0.000001))) {
+      return res.status(409).json({ error: 'The on-chain split recipients or allocation do not match this booking.' });
+    }
 
     const paymentAmount = BigInt(String(intent.amountUsdc));
     const paymentTransfers = transfers(transferReceipt);
