@@ -17,7 +17,14 @@ export default async function handler(req:any,res:any) {
     const snap=await bookingRef.get();
     if(!snap.exists) return res.status(200).json({received:true,ignored:true});
     const booking=snap.data()!;
-    if(booking.paymentProvider!=='stripe'||Number(intent.amount_received)!==Number(booking.totalCents)||String(intent.currency??'').toLowerCase()!==String(booking.currency??'usd').toLowerCase()) return res.status(200).json({received:true,ignored:true,reason:'Payment does not match booking.'});
+    const providerSnap=await db.collection('providers').doc(String(booking.providerId)).get();
+    const creatorAccountId=String(providerSnap.data()?.stripeAccountId??'');
+    const expectedFee=Math.round(Number(booking.totalCents)*0.15);
+    if(booking.paymentProvider!=='stripe'||Number(intent.amount_received)!==Number(booking.totalCents)||
+      String(intent.currency??'').toLowerCase()!==String(booking.currency??'usd').toLowerCase()||
+      !creatorAccountId||String(intent.transfer_data?.destination??'')!==creatorAccountId||
+      Number(intent.application_fee_amount)!==expectedFee)
+      return res.status(200).json({received:true,ignored:true,reason:'Payment does not match booking, creator account or commission.'});
     let markedPaid=false;
     await db.runTransaction(async tx=>{
       const fresh=await tx.get(bookingRef),seen=await tx.get(eventRef);
