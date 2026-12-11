@@ -41,6 +41,7 @@ export default async function handler(req: any, res: any) {
     if (booking.clientId !== user.uid || intent.buyerUid !== user.uid) return res.status(403).json({ error: 'Only the booking buyer can verify this payment.' });
     if (booking.paymentStatus === 'paid' || intent.status === 'paid') return res.status(200).json({ verified: true, alreadyPaid: true });
     if (intent.buyerAddress && String(intent.buyerAddress).toLowerCase() !== buyerAddress.toLowerCase()) return res.status(403).json({ error: 'Payment wallet does not match the saved checkout.' });
+    if (String(intent.createTxHash ?? '') !== createTxHash || String(intent.transferTxHash ?? '') !== transferTxHash || String(intent.distributeTxHash ?? '') !== distributeTxHash) return res.status(409).json({ error: 'Payment transactions do not match the verified checkout progress.' });
     if (booking.status !== 'delivered' || booking.paymentStatus !== 'pending') return res.status(409).json({ error: 'Booking is no longer awaiting payment.' });
     if (String(intent.sellerAddress).toLowerCase() === String(intent.platformAddress).toLowerCase()) return res.status(409).json({ error: 'Seller and platform wallet addresses must be different.' });
 
