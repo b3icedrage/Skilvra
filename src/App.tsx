@@ -44,6 +44,7 @@ import { NotificationsView, type AppNotification } from './components/Notificati
 import { RequestsView, type BuyerRequest, type BuyerRequestOffer } from './components/RequestsView';
 import { MarketplaceOperations } from './components/MarketplaceOperations';
 import { applyPageSeo } from './utils/seo';
+import { payBookingWithBaseUsdc } from './utils/base-splits';
 import { INITIAL_DEMO_BOOKINGS, SEED_PROVIDERS } from './data/seedProviders';
 import {
   filterAndSortProviders,
@@ -804,6 +805,35 @@ function MarketplaceApp() {
     window.location.assign(data.checkoutUrl);
   };
 
+  const handleBaseUsdcPay = async (bookingId: string) => {
+    if (!firebaseUser) throw new Error('Sign in before paying.');
+    const token = await firebaseUser.getIdToken();
+    const response = await fetch('/api/base-splits/intent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ bookingId }),
+    });
+    const intent = await response.json().catch(() => ({})) as {
+      sellerAddress?: string; platformAddress?: string; amountUsdc?: string;
+      sellerPercent?: number; platformPercent?: number; error?: string;
+    };
+    if (!response.ok || !intent.sellerAddress || !intent.platformAddress || !intent.amountUsdc) {
+      throw new Error(intent.error || 'Could not prepare Base USDC checkout.');
+    }
+    await payBookingWithBaseUsdc({
+      bookingId,
+      idToken: token,
+      intent: {
+        sellerAddress: intent.sellerAddress,
+        platformAddress: intent.platformAddress,
+        amountUsdc: intent.amountUsdc,
+        sellerPercent: Number(intent.sellerPercent),
+        platformPercent: Number(intent.platformPercent),
+      },
+    });
+    window.alert('Base USDC payment verified. The seller and Skilvra have received their shares.');
+  };
+
   const handleUpdateBookingStatus = async (
     bookingId: string,
     nextStatus: BookingStatus
@@ -996,6 +1026,7 @@ function MarketplaceApp() {
             onUpdateBookingStatus={handleUpdateBookingStatus}
             onSellerDelivered={handleSellerDelivered}
             onApproveAndPay={handleApproveAndPay}
+            onBaseUsdcPay={handleBaseUsdcPay}
             onRetryPayout={handleRetryPayout}
             onExploreDirectory={() => setActiveTab('directory')}
           />
