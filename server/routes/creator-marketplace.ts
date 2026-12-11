@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, type DocumentData } from 'firebase-admin/firestore';
 import { adminDb, FirebaseRequestAuthError, verifyFirebaseRequest } from '../firebase-admin.js';
 import { createInvoice, getSupportedStablecoins, isNowPaymentsConfigured } from '../nowpayments.js';
 import { calculateCreatorMarketplaceSplit } from '../../shared/creator-marketplace.js';
@@ -8,7 +8,7 @@ const products = () => adminDb().collection('creatorProducts');
 const referrals = () => adminDb().collection('creatorReferrals');
 const orders = () => adminDb().collection('creatorOrders');
 const cleanText = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
-const publicProduct = (id: string, data: FirebaseFirestore.DocumentData) => ({
+const publicProduct = (id: string, data: DocumentData) => ({
   id, title: data.title, description: data.description, category: data.category,
   priceCents: data.priceCents, currency: 'USD', creatorName: data.creatorName,
   creatorId: data.creatorId, promoterRatePercent: data.promoterRatePercent ?? 15,
@@ -52,7 +52,7 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({
           products: ownProducts.docs.map(d => ({ ...publicProduct(d.id, d.data()), status: d.data().status })),
           creatorOrders: creatorOrders.docs.map(d => ({ id: d.id, ...d.data() })),
-          promoterOrders: promoterOrders.docs.map(d => ({ id: d.id, ...d.data() })),
+          promoterOrders: promoterOrders.docs.map(d => { const x=d.data(); return { id:d.id, productTitle:x.productTitle, grossCents:x.grossCents, promoterCommissionCents:x.promoterCommissionCents, paymentStatus:x.paymentStatus, earningStatus:x.earningStatus, paidAt:x.paidAt ?? null }; }),
           referrals: ownReferrals.docs.map(d => ({ code: d.id, productId: d.data().productId, productTitle: d.data().productTitle, clicks: d.data().clicks ?? 0 })),
         });
       }
@@ -87,7 +87,6 @@ export default async function handler(req: any, res: any) {
       if (!Number.isSafeInteger(priceCents) || priceCents < 100 || priceCents > 5_000_000) return res.status(400).json({ error: 'Price must be between $1 and $50,000 USD.' });
       try { calculateCreatorMarketplaceSplit(priceCents, promoterRatePercent, 15); } catch (e) { return res.status(400).json({ error: e instanceof Error ? e.message : 'Invalid commission.' }); }
       if (deliveryInstructions.length < 5) return res.status(400).json({ error: 'Add buyer delivery instructions or a download link. Buyers only see this after confirmed payment.' });
-      const userRecord = await adminDb().collection('users').doc(user.uid).get();
       const creatorName = cleanText(user.name || user.email?.split('@')[0] || 'Creator', 70);
       const ref = await products().add({
         title, description, category, priceCents, currency: 'USD', creatorId: user.uid,
