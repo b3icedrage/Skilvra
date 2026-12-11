@@ -26,7 +26,7 @@ export default async function handler(req: any, res: any) {
         await appendCheckHistory(doc.ref, result);
         checked++;
         if (result.status === 'up') up++; else down++;
-        if (settings?.enabled && settings?.email && data.status !== result.status) {
+        if (settings?.enabled && settings?.email && ['up', 'down'].includes(String(data.status)) && data.status !== result.status) {
           const subject = result.status === 'down' ? 'SKILVRA alert: ' + data.label + ' is down' : 'SKILVRA recovery: ' + data.label + ' is online';
           const message = result.status === 'down'
             ? data.label + ' (' + data.url + ') is unavailable. ' + (result.lastError || 'No HTTP response') + '. Checked at ' + result.checkedAt + '.'
