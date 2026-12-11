@@ -1,6 +1,6 @@
 import { adminDb, verifyFirebaseRequest, FirebaseRequestAuthError } from '../firebase-admin.js';
 import type { DocumentData, DocumentReference } from 'firebase-admin/firestore';
-import { appendCheckHistory, checkWebsite, deleteMonitoredSite, normalizeTarget, scanInternalLinks, sendMonitorEmail, createHealthReport } from '../monitoring.js';
+import { appendCheckHistory, checkWebsite, deleteMonitoredSite, maybeSendSslExpiryAlert, normalizeTarget, scanInternalLinks, sendMonitorEmail, createHealthReport } from '../monitoring.js';
 
 function publicSite(id: string, data: DocumentData) {
   return {
@@ -34,7 +34,9 @@ async function notifyTransition(settings: DocumentData | undefined, site: Docume
 
 async function saveCheck(ref: DocumentReference, previous: DocumentData, result: Awaited<ReturnType<typeof checkWebsite>>, settings?: DocumentData) {
   const failures = result.status === 'down' ? Number(previous.consecutiveFailures ?? 0) + 1 : 0;
-  const updated = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
+  const updated: DocumentData = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
+  const sslAlertAt = await maybeSendSslExpiryAlert(settings, previous, result);
+  if (sslAlertAt) updated.lastSslAlertAt = sslAlertAt;
   await ref.update(updated);
   await appendCheckHistory(ref, result);
   await notifyTransition(settings, { ...previous, ...updated }, String(previous.status ?? 'pending'), result.status);
