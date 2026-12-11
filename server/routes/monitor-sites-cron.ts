@@ -1,5 +1,5 @@
 import { adminDb } from '../firebase-admin.js';
-import { appendCheckHistory, checkWebsite, normalizeTarget, sendMonitorEmail } from '../monitoring.js';
+import { appendCheckHistory, checkWebsite, maybeSendSslExpiryAlert, normalizeTarget, sendMonitorEmail } from '../monitoring.js';
 
 export default async function handler(req: any, res: any) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -17,12 +17,14 @@ export default async function handler(req: any, res: any) {
           userRef.collection('monitorSettings').doc('alerts').get(),
         ]);
         const failures = result.status === 'down' ? Number(data.consecutiveFailures ?? 0) + 1 : 0;
-        const updated = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
+        const updated: Record<string, unknown> = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
+        const settings = settingsSnap.exists ? settingsSnap.data() : undefined;
+        const sslAlertAt = await maybeSendSslExpiryAlert(settings, data, result);
+        if (sslAlertAt) updated.lastSslAlertAt = sslAlertAt;
         await doc.ref.update(updated);
         await appendCheckHistory(doc.ref, result);
         checked++;
         if (result.status === 'up') up++; else down++;
-        const settings = settingsSnap.exists ? settingsSnap.data() : undefined;
         if (settings?.enabled && settings?.email && data.status !== result.status) {
           const subject = result.status === 'down' ? 'SKILVRA alert: ' + data.label + ' is down' : 'SKILVRA recovery: ' + data.label + ' is online';
           const message = result.status === 'down'
