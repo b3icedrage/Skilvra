@@ -6,7 +6,7 @@ interface Props {
 }
 
 export function StripeConnectCard({ user }: Props) {
-  const [countryCode, setCountryCode] = useState('US');
+  const [countryCode, setCountryCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
