@@ -16,6 +16,11 @@ export async function payBookingWithBaseUsdc(args: {
     amountUsdc: string;
     sellerPercent: number;
     platformPercent: number;
+    buyerAddress?: string;
+    splitAddress?: string;
+    createTxHash?: string;
+    transferTxHash?: string;
+    distributeTxHash?: string;
   };
 }): Promise<void> {
   const projectId = (import.meta as any).env?.VITE_WALLETCONNECT_PROJECT_ID as string | undefined;
