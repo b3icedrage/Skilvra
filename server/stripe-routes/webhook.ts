@@ -30,9 +30,9 @@ export default async function handler(req:any,res:any) {
       const fresh=await tx.get(bookingRef),seen=await tx.get(eventRef);
       if(!fresh.exists||seen.exists)return;
       const current=fresh.data()!;
-      if(current.paymentStatus==='paid'||String(current.stripeCheckoutSessionId??'')!==String(intent.metadata?.checkout_session_id??current.stripeCheckoutSessionId??''))return;
+      if(current.paymentStatus==='paid')return;
       tx.create(eventRef,{eventId:event.id,bookingId,paymentIntentId:intent.id,createdAt:new Date()});
-      tx.update(bookingRef,{paymentStatus:'paid',stripePaymentIntentId:String(intent.id??''),payoutStatus:'paid',status:'completed',paidAt:new Date(),payoutSettledAt:new Date(),updatedAt:new Date()});
+      tx.update(bookingRef,{paymentStatus:'paid',stripePaymentIntentId:String(intent.id??''),payoutStatus:'processing',status:'delivered',paidAt:new Date(),stripePaymentStatus:'succeeded',updatedAt:new Date()});
       markedPaid=true;
     });
     if(markedPaid) await adminDefaultDb().collection('storageBookings').doc(bookingId).set({clientId:String(booking.clientId),providerOwnerId:String(booking.providerOwnerId),paymentStatus:'paid',updatedAt:new Date()},{merge:true});
