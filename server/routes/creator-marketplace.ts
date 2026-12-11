@@ -8,6 +8,17 @@ const products = () => adminDb().collection('creatorProducts');
 const referrals = () => adminDb().collection('creatorReferrals');
 const orders = () => adminDb().collection('creatorOrders');
 const cleanText = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+
+function publicAppUrl(): string {
+  const configured = process.env.VERCEL_ENV === 'production'
+    ? (process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.APP_URL)
+    : (process.env.VERCEL_URL || process.env.APP_URL);
+  const value = String(configured || 'https://skilvra.vercel.app').trim();
+  const url = new URL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
+  if (url.protocol !== 'https:') throw new Error('SKILVRA callback URLs must use HTTPS.');
+  return url.origin;
+}
+
 const publicProduct = (id: string, data: DocumentData) => ({
   id, title: data.title, description: data.description, category: data.category,
   priceCents: data.priceCents, currency: 'USD', creatorName: data.creatorName,
@@ -126,7 +137,7 @@ export default async function handler(req: any, res: any) {
         commissionRatePercent,
         clicks: 0, status: 'active', createdAt: FieldValue.serverTimestamp(),
       });
-      const origin = (process.env.APP_URL || 'https://skilvra.vercel.app').replace(/\/+$/, '');
+      const origin = publicAppUrl();
       return res.status(201).json({ code, url: origin + '/?product=' + encodeURIComponent(productId) + '&ref=' + encodeURIComponent(code) });
     }
 
@@ -153,7 +164,7 @@ export default async function handler(req: any, res: any) {
       }
       const split = calculateCreatorMarketplaceSplit(Number(product.priceCents), promoterRatePercent, 15);
       const orderId = 'skp_' + crypto.randomBytes(12).toString('hex');
-      const appUrl = (process.env.APP_URL?.trim() || 'https://skilvra.vercel.app').replace(/\/+$/, '');
+      const appUrl = publicAppUrl();
       const orderRef = orders().doc(orderId);
       await orderRef.create({
         productId, productTitle: product.title, buyerId: user.uid, creatorId: product.creatorId,
