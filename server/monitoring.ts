@@ -38,6 +38,9 @@ export function isPublicAddress(address: string): boolean {
 export function normalizeTarget(input: unknown): URL {
   if (typeof input !== 'string' || input.length > 2048) throw new Error('Enter a valid website address.');
   const raw = input.trim();
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw) && !/^https?:\/\//i.test(raw)) {
+    throw new Error('Only public HTTP and HTTPS website addresses are supported.');
+  }
   const url = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('Only public HTTP and HTTPS website addresses are supported.');
