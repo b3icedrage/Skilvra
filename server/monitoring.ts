@@ -22,7 +22,8 @@ export function isPublicAddress(address: string): boolean {
       (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
       (p[0] === 192 && p[1] === 168) || (p[0] === 100 && p[1] >= 64 && p[1] <= 127) ||
       (p[0] === 198 && (p[1] === 18 || p[1] === 19)) ||
-      (p[0] === 192 && p[1] === 0 && p[2] === 2) ||
+      (p[0] === 192 && p[1] === 0) ||
+      (p[0] === 192 && p[1] === 88 && p[2] === 99) ||
       (p[0] === 198 && p[1] === 51 && p[2] === 100) ||
       (p[0] === 203 && p[1] === 0 && p[2] === 113));
   }
@@ -30,8 +31,8 @@ export function isPublicAddress(address: string): boolean {
     const value = address.toLowerCase();
     return !(value === '::' || value === '::1' || value.startsWith('fc') ||
       value.startsWith('fd') || value.startsWith('fe8') || value.startsWith('fe9') ||
-      value.startsWith('fea') || value.startsWith('feb') || value.startsWith('::ffff:') ||
-      value.startsWith('2001:db8:'));
+      value.startsWith('fea') || value.startsWith('feb') || value.startsWith('::ffff:') || value.startsWith('ff') ||
+      value.startsWith('2001:db8:') || value.startsWith('2001:10:'));
   }
   return false;
 }
