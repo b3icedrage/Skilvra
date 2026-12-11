@@ -315,3 +315,21 @@ export async function deleteMonitoredSite(ref: DocumentReference): Promise<void>
   batch.delete(ref);
   await batch.commit();
 }
+
+
+export async function maybeSendSslExpiryAlert(settings: any, previous: any, result: MonitorResult): Promise<string | null> {
+  if (!settings?.enabled || !settings?.email || result.sslDaysRemaining === null || result.sslDaysRemaining > 30) return null;
+  const lastSent = previous?.lastSslAlertAt ? Date.parse(String(previous.lastSslAlertAt)) : 0;
+  if (Number.isFinite(lastSent) && Date.now() - lastSent < 7 * 86400000) return null;
+  const days = result.sslDaysRemaining;
+  const subject = 'SKILVRA SSL warning: ' + (previous.label || previous.url) + ' certificate';
+  const message = 'The TLS certificate for ' + (previous.url || '') + ' ' +
+    (days < 0 ? 'appears to have expired.' : 'expires in ' + days + ' day(s).') +
+    ' Certificate expiry: ' + (result.sslExpiresAt || 'unknown') + '. Please renew it with your hosting or certificate provider.';
+  try {
+    return await sendMonitorEmail(String(settings.email), subject, message) ? new Date().toISOString() : null;
+  } catch (error) {
+    console.error('SKILVRA SSL alert delivery failed:', error);
+    return null;
+  }
+}
