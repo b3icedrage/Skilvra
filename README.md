@@ -71,3 +71,19 @@ The repository now includes a separate non-upgradeable USDC escrow prototype und
 - The initial contract has an immutable arbiter and fee recipient; deployment choices are irreversible.
 
 See [Base Sepolia escrow setup](docs/BASE_SEPOLIA_ESCROW.md). Install dependencies, then run `bun run escrow:compile` and `bun run escrow:test`. Deployment requires a separately controlled Base Sepolia test wallet and explicit arbiter/fee-recipient addresses. Never commit private keys. Do not deploy or accept real funds; a production version requires independent smart-contract review, wallet ownership confirmation, legal/compliance review, and a separately reviewed integration with booking records and payment/refund policies.
+
+
+## Stripe Connect migration (test-mode development branch)
+
+The Stripe Connect implementation is isolated on `feat/stripe-connect-15-85-test`. It adds:
+- `POST /api/stripe/connect`: authenticated seller onboarding link.
+- `POST /api/stripe/booking-checkout`: buyer checkout for a delivered booking using a destination charge and a 15% application fee.
+- `POST /api/stripe/webhook`: raw-body Stripe signature verification and idempotent `payment_intent.succeeded` handling.
+- `server/stripe.test.ts`: unit tests for the 15/85 split and webhook signature validation.
+
+Required Preview environment variables:
+- `STRIPE_SECRET_KEY`: use an `sk_test_` key only.
+- `STRIPE_WEBHOOK_SECRET`: test-mode webhook signing secret.
+- `APP_URL`: Preview URL used for return links.
+
+Configure the Stripe test webhook at `/api/stripe/webhook` for `payment_intent.succeeded`. Do not enable live keys or deploy this branch to production until the platform's country eligibility, connected-account capabilities, refunds/disputes, and payout behavior have been verified with Stripe. The 15% application fee is calculated from the gross service amount; Stripe processing fees may be charged separately to the platform depending on the Stripe account configuration. This branch is a test-mode integration foundation and must be run through CI and Stripe test-mode end-to-end checks before production use.
