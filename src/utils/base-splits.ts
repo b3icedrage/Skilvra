@@ -1,0 +1,83 @@
+import { SplitsClient, SplitV2Type } from '@0xsplits/splits-sdk';
+import { createPublicClient, createWalletClient, custom, http, parseAbi, type Address } from 'viem';
+import { base } from 'viem/chains';
+import { connectWalletConnectWallet } from './evm-wallet';
+
+const BASE_CHAIN_ID = 8453;
+const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' as Address;
+const USDC_ABI = parseAbi(['function transfer(address to, uint256 value) returns (bool)']);
+
+export async function payBookingWithBaseUsdc(args: {
+  bookingId: string;
+  idToken: string;
+  intent: {
+    sellerAddress: string;
+    platformAddress: string;
+    amountUsdc: string;
+    sellerPercent: number;
+    platformPercent: number;
+  };
+}): Promise<void> {
+  const projectId = (import.meta as any).env?.VITE_WALLETCONNECT_PROJECT_ID as string | undefined;
+  if (!projectId) throw new Error('External wallet connection is not configured.');
+  const { provider, address, chainId } = await connectWalletConnectWallet(projectId);
+  if (Number(BigInt(chainId)) !== BASE_CHAIN_ID) throw new Error('Connect your wallet to Base before continuing.');
+
+  const account = address as Address;
+  const publicClient = createPublicClient({ chain: base, transport: http('https://mainnet.base.org') });
+  const walletClient = createWalletClient({ account, chain: base, transport: custom(provider as any) });
+  const splits = new SplitsClient({ chainId: BASE_CHAIN_ID, publicClient, walletClient } as any);
+
+  const created = await splits.splitV2.createSplit({
+    recipients: [
+      { address: args.intent.sellerAddress as Address, percentAllocation: args.intent.sellerPercent },
+      ...(args.intent.platformPercent > 0 ? [{ address: args.intent.platformAddress as Address, percentAllocation: args.intent.platformPercent }] : []),
+    ],
+    distributorFeePercent: 0,
+    totalAllocationPercent: 100,
+    splitType: SplitV2Type.Push,
+    ownerAddress: account,
+    creatorAddress: account,
+    chainId: BASE_CHAIN_ID,
+  });
+  const splitAddress = created.splitAddress;
+  const createTxHash = created.event.transactionHash;
+  if (!splitAddress || !createTxHash) throw new Error('0xSplits did not confirm the new payment split.');
+
+  const transferTxHash = await walletClient.writeContract({
+    address: BASE_USDC,
+    abi: USDC_ABI,
+    functionName: 'transfer',
+    args: [splitAddress, BigInt(args.intent.amountUsdc)],
+    account,
+    chain: base,
+  });
+  const transferReceipt = await publicClient.waitForTransactionReceipt({ hash: transferTxHash });
+  if (transferReceipt.status !== 'success') throw new Error('The USDC transfer did not confirm.');
+
+  const distribution = await splits.splitV2.submitDistributeTransaction({
+    splitAddress,
+    tokenAddress: BASE_USDC,
+    distributorAddress: account,
+    chainId: BASE_CHAIN_ID,
+  });
+  const distributionReceipt = await publicClient.waitForTransactionReceipt({ hash: distribution.txHash });
+  if (distributionReceipt.status !== 'success') throw new Error('USDC reached the split, but distribution did not confirm. Do not pay again; contact Skilvra support with the split address: ' + splitAddress);
+
+  const response = await fetch('/api/base-splits/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + args.idToken },
+    body: JSON.stringify({
+      bookingId: args.bookingId,
+      buyerAddress: account,
+      splitAddress,
+      createTxHash,
+      transferTxHash,
+      distributeTxHash: distribution.txHash,
+    }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.verified !== true) {
+    throw new Error(result.error || 'Transactions were submitted, but Skilvra has not verified them yet. Do not pay again; contact support with split address ' + splitAddress);
+  }
+}
