@@ -49,12 +49,12 @@ export default async function handler(req: any, res: any) {
     if (existing.exists && existing.data()?.status === 'paid') return res.status(409).json({ error: 'This booking has already been paid.' });
     const intent = {
       bookingId, buyerUid: user.uid, sellerUid: String(booking.providerOwnerId),
-      buyerAddress: null, sellerAddress, platformAddress,
+      sellerAddress, platformAddress,
       chainId: BASE_CHAIN_ID, tokenAddress: BASE_USDC,
       amountCents: pricing.totalCents, platformFeeCents: pricing.platformFeeCents,
       sellerNetCents: pricing.sellerNetCents, feeRatePercent: pricing.feeRatePercent,
       amountUsdc: String(BigInt(pricing.totalCents) * 10_000n),
-      status: 'awaiting_wallet_transactions', updatedAt: new Date(),
+      status: String(existing.data()?.status ?? 'awaiting_wallet_transactions'), updatedAt: new Date(),
       createdAt: existing.data()?.createdAt ?? new Date(),
     };
     await intentRef.set(intent, { merge: true });
