@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Activity, Bell, Check, Clock3, Globe2, LayoutDashboard, LogOut, Plus, Radar, RefreshCw, ShieldCheck, Trash2, X, Zap } from 'lucide-react';
-import { auth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, type User } from './firebase';
+import { auth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, signOut, type User } from './firebase';
 
 type Site = { id:string; url:string; label:string; status:'up'|'down'|'pending'; statusCode:number|null; latencyMs:number|null; checkedAt:string|null; lastError:string|null; consecutiveFailures:number };
 const api = async (user:User, method:string, body?:Record<string,unknown>) => {
@@ -19,7 +19,7 @@ export default function App(){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   useEffect(()=>onAuthStateChanged(auth,(next)=>{setUser(next);setAuthReady(true);}),[]);
   useEffect(()=>{if(!user)return;let active=true;api(user,'GET').then(d=>{if(active)setSites(d.sites||[])}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[user]);
-  async function submitAuth(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{if(register)await createUserWithEmailAndPassword(auth,email.trim(),password);else await signInWithEmailAndPassword(auth,email.trim(),password)}catch(e){setError(e instanceof Error?e.message:'Authentication failed.')}finally{setBusy(false)}}
+  async function submitAuth(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{if(register){const credential=await createUserWithEmailAndPassword(auth,email.trim(),password);await sendEmailVerification(credential.user);await signOut(auth);setError('Account created. Check your email and verify your address before signing in.')}else await signInWithEmailAndPassword(auth,email.trim(),password)}catch(e){setError(e instanceof Error?e.message:'Authentication failed.')}finally{setBusy(false)}}
   async function addSite(e:React.FormEvent){e.preventDefault();if(!user)return;setBusy(true);setError('');try{const data=await api(user,'POST',{url,label});setSites(s=>[data.site,...s]);setUrl('');setLabel('');setNotice('Website added and its first check is complete.')}catch(e){setError(e instanceof Error?e.message:'Could not add website.')}finally{setBusy(false)}}
   async function checkSite(id:string){if(!user)return;setBusy(true);setError('');try{const data=await api(user,'POST',{action:'check',siteId:id});setSites(s=>s.map(x=>x.id===id?data.site:x));setNotice('Website check completed.')}catch(e){setError(e instanceof Error?e.message:'Check failed.')}finally{setBusy(false)}}
   async function removeSite(id:string){if(!user)return;setBusy(true);try{await api(user,'DELETE',{siteId:id});setSites(s=>s.filter(x=>x.id!==id));setNotice('Website removed.')}catch(e){setError(e instanceof Error?e.message:'Could not remove website.')}finally{setBusy(false)}}
