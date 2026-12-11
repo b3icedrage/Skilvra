@@ -206,7 +206,7 @@ export async function scanInternalLinks(start: URL): Promise<{ scanned: number; 
   }).filter(Boolean))).filter((href) => {
     try {
       const target = new URL(href);
-      return target.origin === start.origin && ['http:', 'https:'].includes(target.protocol);
+      return target.origin === pageUrl.origin && ['http:', 'https:'].includes(target.protocol);
     } catch { return false; }
   }).slice(0, 25);
   const broken: Array<{ url: string; status: number | null; error: string | null }> = [];
