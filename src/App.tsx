@@ -1,1139 +1,152 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  auth,
-  addDoc,
-  collection,
-  db,
-  deleteDoc,
-  doc,
-  getDoc,
-  googleProvider,
-  handleFirestoreError,
-  onAuthStateChanged,
-  onSnapshot,
-  OperationType,
-  or,
-  query,
-  serverTimestamp,
-  Timestamp,
-  setDoc,
-  signInWithPopup,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile,
-  sendEmailVerification,
-  signOut,
-  updateDoc,
-  where,
-  type User,
-} from './firebase';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { Header, type ActiveTab } from './components/Header';
-import { FixedBottomNav, type MobileNavTab } from './components/FixedBottomNav';
-import { SignInModal } from './components/SignInModal';
-import { type ReviewFeedItem } from './components/ReviewsHomeView';
-import { DiscoveryFeed } from './components/DiscoveryFeed';
-import { ProviderDashboard } from './components/ProviderDashboard';
-import { AccountDrawer } from './components/AccountDrawer';
-import { LegalPolicyView } from './components/LegalPolicyView';
-import { ProfileOnboardingView } from './components/ProfileOnboardingView';
-import { ProviderDetailModal } from './components/ProviderDetailModal';
-import { BookingsView } from './components/BookingsView';
-import { SubscriptionsView } from './components/SubscriptionsView';
-import { NotificationsView, type AppNotification } from './components/NotificationsView';
-import { RequestsView, type BuyerRequest, type BuyerRequestOffer } from './components/RequestsView';
-import { MarketplaceOperations } from './components/MarketplaceOperations';
-import { applyPageSeo } from './utils/seo';
-import { INITIAL_DEMO_BOOKINGS, SEED_PROVIDERS } from './data/seedProviders';
-import {
-  filterAndSortProviders,
-  SUBSCRIPTION_PLANS,
-  type BookingStatus,
-  type DirectoryFilters,
-  type ProviderProfile,
-  type ServiceBooking,
-  type ServiceCategory,
-  type ServiceMode,
-  type SubscriptionStatus,
-  type WhopPlanId,
-  type WhopSubscription,
-} from './utils/marketplace';
+  Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleHelp,
+  Clock3, ExternalLink, Globe2, LayoutDashboard, LifeBuoy, Link2, LockKeyhole,
+  Menu, Plus, Radar, Search, Settings2, ShieldCheck, Sparkles, TrendingUp,
+  X, Zap
+} from 'lucide-react';
 
-interface PreviewUser {
-  uid: string;
-  displayName: string;
-  email: string;
-  isPreview: true;
+type Site = { id: string; url: string; label: string; createdAt: number };
+const STORAGE_KEY = 'orvanta.sites.v1';
+
+function normalizeUrl(value: string) {
+  const raw = value.trim();
+  if (!raw) throw new Error('Enter a website address.');
+  const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const parsed = new URL(withProtocol);
+  if (!parsed.hostname.includes('.')) throw new Error('Enter a valid domain, such as example.com.');
+  return parsed.origin;
 }
 
-const DEFAULT_SUBSCRIPTION: WhopSubscription = {
-  userId: 'guest',
-  planId: 'starter',
-  whopMembershipId: 'mem_whop_starter',
-  status: 'active',
-  monthlyPriceCents: 0,
-  currentPeriodEnd: '2027-01-03',
-};
-
-function MarketplaceApp() {
-  const getInitialTab = (): ActiveTab => window.location.pathname === '/online-services' ? 'onlineServices' : window.location.pathname === '/local-services' ? 'localServices' : window.location.pathname === '/explore' ? 'directory' : window.location.pathname === '/terms' || window.location.pathname === '/refund-policy' ? 'legal' : window.location.pathname === '/admin' ? 'admin' : window.location.pathname === '/requests' ? 'requests' : 'home';
-  const [activeTab, setActiveTab] = useState<ActiveTab>(getInitialTab);
-  const [authReady, setAuthReady] = useState(false);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [previewUser, setPreviewUser] = useState<PreviewUser | null>(null);
-  const [signInModalOpen, setSignInModalOpen] = useState(false);
-  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [userRole, setUserRole] = useState<'buyer' | 'seller'>('buyer');
-
-  const [firestoreProviders, setFirestoreProviders] = useState<ProviderProfile[]>([]);
-  const [previewProviders, setPreviewProviders] = useState<ProviderProfile[]>([]);
-  const [selectedProvider, setSelectedProvider] = useState<ProviderProfile | null>(null);
-
-  const [bookings, setBookings] = useState<ServiceBooking[]>(INITIAL_DEMO_BOOKINGS);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [buyerRequests, setBuyerRequests] = useState<BuyerRequest[]>([]);
-  const [requestOffers, setRequestOffers] = useState<BuyerRequestOffer[]>([]);
-  const [reviews, setReviews] = useState<ReviewFeedItem[]>([]);
-  const [subscription, setSubscription] = useState<WhopSubscription>(DEFAULT_SUBSCRIPTION);
-  const [whopLiveConfigured, setWhopLiveConfigured] = useState(false);
-  const [firstTimeOnboarding, setFirstTimeOnboarding] = useState(false);
-  const pendingSignupName = useRef('');
-
-  const [filters, setFilters] = useState<DirectoryFilters>({
-    query: '',
-    serviceMode: 'all',
-    category: 'All',
-    maxRate: 500,
-    sortBy: 'recommended',
-  });
+export default function App() {
+  const [sites, setSites] = useState<Site[]>([]);
+  const [showAdd, setShowAdd] = useState(false);
+  const [url, setUrl] = useState('');
+  const [label, setLabel] = useState('');
+  const [error, setError] = useState('');
+  const [mobileNav, setMobileNav] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
-    if (selectedProvider) {
-      applyPageSeo({
-        title: `${selectedProvider.headline} | ${selectedProvider.fullName} | Skilvra`,
-        description: selectedProvider.bio.slice(0, 160),
-      });
-      return;
-    }
-    if (activeTab === 'home' || activeTab === 'directory' || activeTab === 'onlineServices' || activeTab === 'localServices') {
-      applyPageSeo({
-        title: activeTab === 'home' ? 'Reviews | Skilvra' : activeTab === 'onlineServices' ? 'Find Online Services | Skilvra' : activeTab === 'localServices' ? 'Find Local Services | Skilvra' : 'Explore Services | Skilvra',
-        description: activeTab === 'home' ? 'Read customer reviews and discover trusted professionals on Skilvra.' : activeTab === 'onlineServices' ? 'Hire skilled professionals for online services worldwide on Skilvra.' : activeTab === 'localServices' ? 'Find trusted local and in-person professionals on Skilvra.' : 'Explore trusted professionals for online and local services on Skilvra.',
-      });
-    } else {
-      applyPageSeo({
-        title: `${activeTab[0].toUpperCase()}${activeTab.slice(1)} | Skilvra`,
-        description: 'Manage your Skilvra marketplace account and services.',
-      });
-    }
-  }, [activeTab, selectedProvider]);
-
-  useEffect(() => {
-    const syncRoute = () => {
-      const path = window.location.pathname;
-      setActiveTab(path === '/online-services' ? 'onlineServices' : path === '/local-services' ? 'localServices' : path === '/explore' ? 'directory' : path === '/terms' || path === '/refund-policy' ? 'legal' : path === '/admin' ? 'admin' : path === '/requests' ? 'requests' : 'home');
-    };
-    window.addEventListener('popstate', syncRoute);
-    return () => window.removeEventListener('popstate', syncRoute);
-  }, []);
-
-  // Public listing metadata is updated here; server-rendered route metadata is a separate migration.
-  // Check server Whop health/config
-  useEffect(() => {
-    fetch('/api/whop/config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { mode?: string } | null) => {
-        if (data?.mode === 'live') {
-          setWhopLiveConfigured(true);
-        }
-      })
-      .catch(() => {
-        // ignore startup check network issue
-      });
-  }, []);
-
-  // Listen to Firebase Auth state
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-      if (!user) {
-        setIsAdmin(false);
-        setUserRole('buyer');
-        setFirstTimeOnboarding(false);
-        if (activeTab === 'profile' || activeTab === 'payouts') setActiveTab('home');
-      }
-
-      if (user) {
-        setPreviewUser(null);
-        // Ensure private /users/{uid} record exists and check onboardingCompleted
-        const userRef = doc(db, 'users', user.uid);
-        try {
-          const snap = await getDoc(userRef);
-          if (!snap.exists()) {
-            await setDoc(userRef, {
-              uid: user.uid,
-              email: user.email ?? '',
-              displayName: pendingSignupName.current || user.displayName || 'Member',
-              photoURL: user.photoURL ?? '',
-              onboardingCompleted: false,
-              role: 'member',
-              activeMode: 'buyer',
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            setIsAdmin(false);
-            setUserRole('buyer');
-            setFirstTimeOnboarding(false);
-            setActiveTab('home');
-          } else {
-            const data = snap.data() as { onboardingCompleted?: boolean; role?: string; activeMode?: string; isAdmin?: boolean };
-            // Migrate older buyer/seller accounts into one member identity.
-            const activeMode = data.activeMode === 'seller' || (!data.activeMode && data.role === 'seller') ? 'seller' : 'buyer';
-            setUserRole(activeMode);
-            if (data.role !== 'member' || data.activeMode !== activeMode) {
-              await updateDoc(userRef, { role: 'member', activeMode, updatedAt: serverTimestamp() });
-            }
-            setIsAdmin(data.isAdmin === true);
-            setFirstTimeOnboarding(false);
-          }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
-        }
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Subscribe to public active Firestore providers
-  useEffect(() => {
-    const providersQuery = isAdmin
-      ? collection(db, 'providers')
-      : query(collection(db, 'providers'), where('isActive', '==', true));
-    const unsub = onSnapshot(
-      providersQuery,
-      (snapshot) => {
-        const loaded: ProviderProfile[] = [];
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          loaded.push({
-            id: docSnap.id,
-            ownerId: String(d.ownerId ?? docSnap.id),
-            fullName: String(d.fullName ?? ''),
-            headline: String(d.headline ?? ''),
-            bio: String(d.bio ?? ''),
-            category: d.category as ServiceCategory,
-            serviceMode: d.serviceMode as ServiceMode,
-            location: String(d.location ?? ''),
-            locationLat: typeof d.locationLat === 'number' ? d.locationLat : undefined,
-            locationLng: typeof d.locationLng === 'number' ? d.locationLng : undefined,
-            hourlyRate: Number(d.hourlyRate ?? 0),
-            skills: Array.isArray(d.skills) ? d.skills.map(String) : [],
-            availability: String(d.availability ?? ''),
-            avatarUrl: typeof d.avatarUrl === 'string' ? d.avatarUrl : undefined,
-            whopPlanTier: (d.whopPlanTier as WhopPlanId) ?? 'starter',
-            completedBookings: Number(d.completedBookings ?? 0),
-            rating: typeof d.rating === 'number' && Number.isFinite(d.rating) ? d.rating : 0,
-            ratingCount: typeof d.ratingCount === 'number' && Number.isFinite(d.ratingCount) ? d.ratingCount : 0,
-            isVerified: d.isVerified === true,
-            averageResponseHours: typeof d.averageResponseHours === 'number' ? d.averageResponseHours : undefined,
-            isActive: Boolean(d.isActive),
-          });
-        });
-        setFirestoreProviders(loaded);
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'providers');
-      }
-    );
-    return () => unsub();
-  }, [isAdmin]);
-
-  // Public customer reviews power the home feed. Only real Firestore review records are shown.
-  useEffect(() => {
-    const reviewsQuery = query(collection(db, 'reviews'));
-    const unsubscribe = onSnapshot(reviewsQuery, (snapshot) => {
-      const items: ReviewFeedItem[] = [];
-      snapshot.forEach((reviewDoc) => {
-        const d = reviewDoc.data();
-        const rating = Number(d.rating ?? 0);
-        const comment = String(d.comment ?? d.review ?? d.text ?? '').trim();
-        if (!comment || rating < 1 || rating > 5) return;
-        items.push({
-          id: reviewDoc.id,
-          reviewerName: String(d.reviewerName ?? d.clientName ?? 'Skilvra customer'),
-          providerName: String(d.providerName ?? d.sellerName ?? 'Service provider'),
-          providerHeadline: String(d.providerHeadline ?? d.serviceName ?? ''),
-          rating,
-          comment,
-          createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? '',
-          reviewerAvatar: typeof d.reviewerAvatar === 'string' ? d.reviewerAvatar : undefined,
-          providerAvatar: typeof d.providerAvatar === 'string' ? d.providerAvatar : undefined,
-        });
-      });
-      items.sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
-      setReviews(items);
-    }, (error) => {
-      console.warn('Customer reviews could not be loaded.', error);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Subscribe to signed-in user's bookings and subscription
-  useEffect(() => {
-    if (!authReady || !firebaseUser) return;
-
-    const bookingsQuery = isAdmin
-      ? collection(db, 'bookings')
-      : query(collection(db, 'bookings'), or(
-          where('clientId', '==', firebaseUser.uid),
-          where('providerOwnerId', '==', firebaseUser.uid)
-        ));
-    const unsubBookings = onSnapshot(
-      bookingsQuery,
-      (snapshot) => {
-        const list: ServiceBooking[] = [];
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          list.push({
-            id: docSnap.id,
-            clientId: String(d.clientId ?? ''),
-            clientName: String(d.clientName ?? ''),
-            clientEmail: String(d.clientEmail ?? ''),
-            providerId: String(d.providerId ?? ''),
-            providerOwnerId: String(d.providerOwnerId ?? ''),
-            providerName: String(d.providerName ?? ''),
-            serviceMode: d.serviceMode === 'physical' ? 'physical' : 'online',
-            scheduledDate: String(d.scheduledDate ?? ''),
-            timeSlot: String(d.timeSlot ?? ''),
-            durationHours: Number(d.durationHours ?? 1),
-            taskSummary: String(d.taskSummary ?? ''),
-            locationDetail: String(d.locationDetail ?? ''),
-            subtotalCents: Number(d.subtotalCents ?? 0),
-            platformFeeCents: Number(d.platformFeeCents ?? 0),
-            totalCents: Number(d.totalCents ?? 0),
-            whopCheckoutId: String(d.whopCheckoutId ?? ''),
-            paymentStatus: (d.paymentStatus as ServiceBooking['paymentStatus']) ?? 'paid',
-            status: (d.status as BookingStatus) ?? 'confirmed',
-            createdAtIso: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
-            deliverablesExpireAtIso: d.deliverablesExpireAt?.toDate?.()?.toISOString?.(),
-            payoutStatus: d.payoutStatus as ServiceBooking['payoutStatus'],
-            whopPaymentId: typeof d.whopPaymentId === 'string' ? d.whopPaymentId : undefined,
-          });
-        });
-        setBookings((prev) => {
-          const seedOrLocal = prev.filter((b) => b.providerId.startsWith('seed_'));
-          return [...list, ...seedOrLocal];
-        });
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'bookings');
-      }
-    );
-
-    const notificationsQuery = query(
-      collection(db, 'notifications'),
-      where('recipientId', '==', firebaseUser.uid)
-    );
-    const requestsQuery = query(collection(db, 'buyerRequests'), where('status', '==', 'open'));
-    const unsubRequests = onSnapshot(requestsQuery, (snapshot) => {
-      const items: BuyerRequest[] = [];
-      snapshot.forEach((requestDoc) => { const d = requestDoc.data(); items.push({ id: requestDoc.id, buyerId: String(d.buyerId ?? ''), buyerName: String(d.buyerName ?? 'Buyer'), title: String(d.title ?? ''), description: String(d.description ?? ''), category: String(d.category ?? 'Other'), serviceMode: d.serviceMode === 'online' || d.serviceMode === 'physical' ? d.serviceMode : 'both', budgetCents: typeof d.budgetCents === 'number' ? d.budgetCents : undefined, status: 'open', createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); });
-      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)); setBuyerRequests(items);
-    }, (err) => handleFirestoreError(err, OperationType.LIST, 'buyerRequests'));
-    const offersQuery = query(collection(db, 'buyerRequestOffers'), or(where('buyerId', '==', firebaseUser.uid), where('sellerId', '==', firebaseUser.uid)));
-    const unsubOffers = onSnapshot(offersQuery, (snapshot) => {
-      const items: BuyerRequestOffer[] = [];
-      snapshot.forEach((offerDoc) => { const d = offerDoc.data(); items.push({ id: offerDoc.id, requestId: String(d.requestId ?? ''), buyerId: String(d.buyerId ?? ''), sellerId: String(d.sellerId ?? ''), sellerName: String(d.sellerName ?? 'Professional'), message: String(d.message ?? ''), priceCents: typeof d.priceCents === 'number' ? d.priceCents : undefined, createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); }); setRequestOffers(items);
-    }, (err) => handleFirestoreError(err, OperationType.LIST, 'buyerRequestOffers'));
-
-    const unsubNotifications = onSnapshot(
-      notificationsQuery,
-      (snapshot) => {
-        const items: AppNotification[] = [];
-        snapshot.forEach((notificationDoc) => {
-          const d = notificationDoc.data();
-          items.push({
-            id: notificationDoc.id,
-            bookingId: String(d.bookingId ?? ''),
-            type: String(d.type ?? 'booking_request'),
-            title: String(d.title ?? 'Update'),
-            message: String(d.message ?? ''),
-            read: Boolean(d.read),
-            createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
-          });
-        });
-        items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        setNotifications(items);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'notifications')
-    );
-
-    const subRef = doc(db, 'subscriptions', firebaseUser.uid);
-    const unsubSubscription = onSnapshot(
-      subRef,
-      (docSnap) => {
-        if (docSnap.exists()) {
-          const d = docSnap.data();
-          setSubscription({
-            userId: firebaseUser.uid,
-            planId: (d.planId as WhopPlanId) ?? 'starter',
-            whopMembershipId: String(d.whopMembershipId ?? 'mem_whop_starter'),
-            whopCheckoutId: typeof d.whopCheckoutId === 'string' ? d.whopCheckoutId : undefined,
-            status: (d.status as SubscriptionStatus) ?? 'active',
-            monthlyPriceCents: Number(d.monthlyPriceCents ?? 0),
-            currentPeriodEnd: String(d.currentPeriodEnd ?? '2027-01-03'),
-          });
-        } else {
-          setSubscription({
-            ...DEFAULT_SUBSCRIPTION,
-            userId: firebaseUser.uid,
-          });
-        }
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.GET, `subscriptions/${firebaseUser.uid}`);
-      }
-    );
-
-    return () => {
-      unsubBookings();
-      unsubNotifications();
-      unsubRequests();
-      unsubOffers();
-      unsubSubscription();
-    };
-  }, [authReady, firebaseUser, isAdmin]);
-
-  const activeUserId = firebaseUser?.uid ?? previewUser?.uid ?? 'demo_user';
-  const activeUserName =
-    firebaseUser?.displayName ?? previewUser?.displayName ?? 'Preview Member';
-  const isSignedIn = Boolean(firebaseUser || previewUser);
-
-  const allProviders = useMemo(() => {
-    const mergedMap = new Map<string, ProviderProfile>();
-    for (const seed of SEED_PROVIDERS) {
-      mergedMap.set(seed.id, seed);
-    }
-    for (const preview of previewProviders) {
-      mergedMap.set(preview.id, preview);
-    }
-    for (const live of firestoreProviders) {
-      mergedMap.set(live.id, live);
-    }
-    return Array.from(mergedMap.values());
-  }, [firestoreProviders, previewProviders]);
-
-  // Open a provider modal when a visitor follows a server-rendered public service page.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    const providerId = url.searchParams.get('provider');
-    if (!providerId) return;
-    const provider = allProviders.find((item) => item.id === providerId);
-    if (!provider) return;
-    setSelectedProvider(provider);
-    url.searchParams.delete('provider');
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }, [allProviders]);
-
-  const filteredProviders = useMemo(
-    () => filterAndSortProviders(allProviders, filters),
-    [allProviders, filters]
-  );
-
-  const currentUserProfile = useMemo(
-    () => allProviders.find((p) => p.ownerId === activeUserId) ?? null,
-    [allProviders, activeUserId]
-  );
-
-  const handleActiveModeChange = async (mode: 'buyer' | 'seller') => {
-    if (firebaseUser) {
-      await updateDoc(doc(db, 'users', firebaseUser.uid), {
-        activeMode: mode,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    setUserRole(mode);
-  };
-
-  const handleGoogleSignIn = async () => {
-    pendingSignupName.current = '';
-    await signInWithPopup(auth, googleProvider);
-  };
-
-  const handleEmailSignIn = async (details: { email: string; password: string }) => {
-    pendingSignupName.current = '';
-    await signInWithEmailAndPassword(auth, details.email, details.password);
-  };
-
-  const handleEmailSignUp = async (details: { fullName: string; email: string; password: string }) => {
-    pendingSignupName.current = details.fullName;
-    const credential = await createUserWithEmailAndPassword(auth, details.email, details.password);
-    await updateProfile(credential.user, { displayName: details.fullName });
-    await sendEmailVerification(credential.user);
-    window.alert('We sent a verification link to your email. Verify it, then sign back in to publish service posts and book services.');
-    setFirstTimeOnboarding(false);
-    setActiveTab('home');
-  };
-
-  const handleDemoSignIn = (fullName: string, role: 'buyer' | 'seller') => {
-    const uid = `preview_${fullName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 24)}`;
-    setPreviewUser({
-      uid,
-      displayName: fullName,
-      email: `${uid}@preview.local`,
-      isPreview: true,
-    });
-    setSubscription((prev) => ({ ...prev, userId: uid }));
-    setFirstTimeOnboarding(false);
-    setActiveTab('directory');
-  };
-
-  const handleSignOut = async () => {
-    if (firebaseUser) {
-      await signOut(auth);
-    }
-    setPreviewUser(null);
-    setIsAdmin(false);
-    setAccountDrawerOpen(false);
-    setFirstTimeOnboarding(false);
-    setSubscription(DEFAULT_SUBSCRIPTION);
-    setActiveTab('home');
-  };
-
-  const handleNavigate = (tab: ActiveTab) => {
-    if ((tab === 'profile' || tab === 'payouts' || tab === 'requests') && !isSignedIn) {
-      setSignInModalOpen(true);
-      return;
-    }
-    
-    const route = tab === 'onlineServices' ? '/online-services' : tab === 'localServices' ? '/local-services' : tab === 'directory' ? '/explore' : tab === 'requests' ? '/requests' : tab === 'legal' ? '/terms' : tab === 'admin' ? '/admin' : '/';
-    if (window.location.pathname !== route) window.history.pushState({}, '', route);
-    setActiveTab(tab);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  };
-
-  const handleCreateBuyerRequest = async (request: Omit<BuyerRequest, 'id' | 'createdAt' | 'status'>) => {
-    if (!firebaseUser) throw new Error('Sign in to post a buyer request.');
-    await addDoc(collection(db, 'buyerRequests'), { ...request, status: 'open', createdAt: serverTimestamp() });
-  };
-
-  const handleSendRequestOffer = async (request: BuyerRequest, message: string, priceCents?: number) => {
-    if (!firebaseUser) throw new Error('Sign in to send an offer.');
-    await addDoc(collection(db, 'buyerRequestOffers'), { requestId: request.id, buyerId: request.buyerId, sellerId: firebaseUser.uid, sellerName: activeUserName, message, ...(priceCents ? { priceCents } : {}), createdAt: serverTimestamp() });
-  };
-
-  const handleOpenServices = (mode: 'online' | 'physical') => {
-    setFilters((prev) => ({ ...prev, serviceMode: mode, category: 'All', ...(mode === 'online' ? { location: '', userLat: undefined, userLng: undefined } : {}) }));
-    handleNavigate(mode === 'online' ? 'onlineServices' : 'localServices');
-  };
-
-  const handleSendVerificationEmail = async () => {
-    if (!firebaseUser) throw new Error('Please sign in before verifying your email.');
-    if (firebaseUser.emailVerified) return;
-    await sendEmailVerification(firebaseUser);
-  };
-
-  const handleRefreshEmailVerification = async () => {
-    if (!firebaseUser) throw new Error('Please sign in before checking verification.');
-    await firebaseUser.reload();
-    await firebaseUser.getIdToken(true);
-    setFirebaseUser(auth.currentUser);
-    if (!auth.currentUser?.emailVerified) {
-      throw new Error('Your email is not verified yet. Open the verification email and tap its link, then try again.');
-    }
-  };
-
-  const handleSaveProfile = async (profileData: {
-    fullName: string;
-    headline: string;
-    bio: string;
-    category: ServiceCategory;
-    serviceMode: ServiceMode;
-    location: string;
-    locationLat?: number;
-    locationLng?: number;
-    hourlyRate: number;
-    skills: string[];
-    availability: string;
-  }) => {
-    if (!firebaseUser) {
-      throw new Error('Sign in to publish or edit a service post.');
-    }
-    // Optional geolocation values are undefined until the user grants location access.
-    // Firestore rejects undefined fields, so persist coordinates only when they are finite numbers.
-    const { locationLat, locationLng, ...profileFields } = profileData;
-    const locationFields = {
-      ...(typeof locationLat === 'number' && Number.isFinite(locationLat) ? { locationLat } : {}),
-      ...(typeof locationLng === 'number' && Number.isFinite(locationLng) ? { locationLng } : {}),
-    };
-
-    if (firebaseUser) {
-      const providerRef = doc(db, 'providers', firebaseUser.uid);
-      const existingSnap = await getDoc(providerRef);
-      if (!existingSnap.exists()) {
-        try {
-          await setDoc(providerRef, {
-            id: firebaseUser.uid,
-            ownerId: firebaseUser.uid,
-            ...profileFields,
-            ...locationFields,
-            avatarUrl: firebaseUser.photoURL ?? '',
-            whopPlanTier: 'starter',
-            completedBookings: 0,
-            rating: 0,
-            ratingCount: 0,
-            isActive: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            displayName: profileData.fullName,
-            onboardingCompleted: true,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.WRITE, `providers/${firebaseUser.uid}`);
-        }
-      } else {
-        try {
-          await updateDoc(providerRef, {
-            ...profileFields,
-            ...locationFields,
-            isActive: true,
-            updatedAt: serverTimestamp(),
-          });
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            displayName: profileData.fullName,
-            onboardingCompleted: true,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `providers/${firebaseUser.uid}`);
-        }
-      }
-      try {
-        const token = await firebaseUser.getIdToken();
-        await fetch('/api/whop/subscriptions/sync-provider', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch (syncError) {
-        console.warn('Seller subscription tier will sync on the next profile refresh:', syncError);
-      }
-      setFirstTimeOnboarding(false);
-      return;
-    }
-
-    // Preview user profile creation
-    const newProfile: ProviderProfile = {
-      id: activeUserId,
-      ownerId: activeUserId,
-      ...profileData,
-      whopPlanTier: subscription.planId,
-      completedBookings: currentUserProfile?.completedBookings ?? 0,
-      rating: currentUserProfile?.rating ?? 0,
-      ratingCount: currentUserProfile?.ratingCount ?? 0,
-      isActive: true,
-    };
-    setPreviewProviders((prev) => {
-      const others = prev.filter((p) => p.id !== newProfile.id);
-      return [newProfile, ...others];
-    });
-    setFirstTimeOnboarding(false);
-  };
-
-  const handleConfirmBooking = async (booking: ServiceBooking) => {
-    if (firebaseUser && !booking.providerId.startsWith('seed_')) {
-      try {
-        await setDoc(doc(db, 'bookings', booking.id), {
-          id: booking.id,
-          clientId: firebaseUser.uid,
-          clientName: booking.clientName,
-          clientEmail: booking.clientEmail ?? firebaseUser.email ?? '',
-          providerId: booking.providerId,
-          providerOwnerId: booking.providerOwnerId,
-          providerName: booking.providerName,
-          serviceMode: booking.serviceMode,
-          scheduledDate: booking.scheduledDate,
-          timeSlot: booking.timeSlot,
-          durationHours: booking.durationHours,
-          taskSummary: booking.taskSummary,
-          locationDetail: booking.locationDetail,
-          subtotalCents: booking.subtotalCents,
-          platformFeeCents: booking.platformFeeCents,
-          totalCents: booking.totalCents,
-          whopCheckoutId: 'pending_payment',
-          paymentStatus: 'pending',
-          status: 'pending',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        try {
-          await setDoc(doc(db, 'notifications', `${booking.id}_new_request`), {
-            id: `${booking.id}_new_request`,
-            recipientId: booking.providerOwnerId,
-            bookingId: booking.id,
-            type: 'booking_request',
-            title: 'New service request',
-            message: `${booking.clientName} (${booking.clientEmail ?? firebaseUser.email ?? 'email not provided'}) requested: ${booking.taskSummary.slice(0, 100)}`.slice(0, 300),
-            read: false,
-            createdAt: serverTimestamp(),
-          });
-        } catch (notificationError) {
-          console.warn('Booking saved; notification write will retry after Firestore rules are published.', notificationError);
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `bookings/${booking.id}`);
-      }
-    } else {
-      setBookings((prev) => [booking, ...prev]);
-    }
-    setActiveTab('bookings');
-  };
-
-  // Verify buyer-approved delivery payments on the server after Whop redirects back.
-  useEffect(() => {
-    if (!authReady) return;
-    const params = new URLSearchParams(window.location.search);
-    const paymentId = params.get('payment_id') || params.get('payment');
-    const bookingId = params.get('booking_id');
-    if (!paymentId || !bookingId || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^bk_[A-Za-z0-9_-]+$/.test(bookingId)) return;
-    if (!firebaseUser) { setSignInModalOpen(true); return; }
-
-    const processingKey = `getrich1:whop-processing:${paymentId}`;
-    if (sessionStorage.getItem(processingKey) === '1') return;
-    sessionStorage.setItem(processingKey, '1');
-    void (async () => {
-      try {
-        const token = await firebaseUser.getIdToken();
-        const verifyRes = await fetch('/api/whop/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ paymentId, bookingId }),
-        });
-        const result = await verifyRes.json().catch(() => ({})) as {
-          verified?: boolean; error?: string; pending?: boolean;
-          payout?: { status?: string; reason?: string };
-        };
-        if (verifyRes.status === 202 || result.pending) {
-          window.alert('Whop is still processing the payment. Refresh this page in a moment.');
-          return;
-        }
-        if (!verifyRes.ok || result.verified !== true) throw new Error(result.error || 'Whop could not verify this payment.');
-        params.delete('payment_id');
-        params.delete('payment');
-        params.delete('status');
-        params.delete('booking_id');
-        const cleanQuery = params.toString();
-        window.history.replaceState({}, '', window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '') + window.location.hash);
-        if (result.payout?.status === 'paid') {
-          window.alert('Payment verified. Whop has credited the seller account.');
-        } else if (result.payout?.status === 'not_ready') {
-          window.alert('Payment verified. Your files are unlocked. The seller needs to finish Whop payout verification before their transfer can be sent.');
-        } else {
-          window.alert('Payment verified. Seller transfer status: ' + (result.payout?.status || 'processing') + '.');
-        }
-      } catch (error) {
-        window.alert(error instanceof Error ? error.message : 'Payment verification failed. Contact support if your Whop receipt shows a completed payment.');
-      } finally {
-        sessionStorage.removeItem(processingKey);
-      }
-    })();
-  }, [authReady, firebaseUser]);
-
-  const handleSellerDelivered = async (bookingId: string, expiresAt: Date) => {
-    if (!firebaseUser) throw new Error('Sign in as the seller to submit work.');
-    const target = bookings.find((b) => b.id === bookingId);
-    if (!target || target.providerOwnerId !== firebaseUser.uid || target.status !== 'confirmed') {
-      throw new Error('Only the assigned seller can submit work for a confirmed booking.');
-    }
-    await updateDoc(doc(db, 'bookings', bookingId), {
-      status: 'delivered',
-      deliverablesExpireAt: Timestamp.fromDate(expiresAt),
-      updatedAt: serverTimestamp(),
-    });
-    const notificationId = `${bookingId}_delivered_${Date.now()}`;
     try {
-      await setDoc(doc(db, 'notifications', notificationId), {
-        id: notificationId,
-        recipientId: target.clientId,
-        bookingId,
-        type: 'work_delivered',
-        title: 'Your work is ready',
-        message: `${target.providerName} submitted the work. Review it and approve payment to unlock your files.`,
-        read: false,
-        createdAt: serverTimestamp(),
-      });
-    } catch (notificationError) {
-      // Delivery is already recorded; a notification failure must not report
-      // the completed upload as failed or encourage a duplicate upload.
-      console.warn('Work was delivered, but the buyer notification could not be saved.', notificationError);
-    }
-  };
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setSites(JSON.parse(saved) as Site[]);
+    } catch { /* ignore invalid local preview data */ }
+  }, []);
 
-  const handleRetryPayout = async (bookingId: string) => {
-    if (!firebaseUser) throw new Error('Sign in as the seller to retry payout.');
-    const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/nowpayments/payout/retry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ bookingId }),
-    });
-    const result = await response.json().catch(() => ({})) as { status?: string; error?: string; reason?: string };
-    if (!response.ok) throw new Error(result.error || result.reason || 'Payout retry failed.');
-    if (result.status === 'paid') window.alert('NOWPayments confirmed the seller payout.');
-    else window.alert(result.reason || 'Payout status: ' + (result.status || 'processing'));
-  };
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sites));
+  }, [sites]);
 
-  const handleApproveAndPay = async (bookingId: string, payCurrency: string) => {
-    if (!firebaseUser) {
-      setSignInModalOpen(true);
-      return;
-    }
-    const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/nowpayments/booking-checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ bookingId, payCurrency }),
-    });
-    const data = await response.json().catch(() => ({})) as { checkoutUrl?: string; error?: string };
-    if (!response.ok || !data.checkoutUrl) throw new Error(data.error || 'Could not start NOWPayments checkout.');
-    window.location.assign(data.checkoutUrl);
-  };
+  const hostCount = useMemo(() => sites.length, [sites]);
 
-  const handleUpdateBookingStatus = async (
-    bookingId: string,
-    nextStatus: BookingStatus
-  ) => {
-    const target = bookings.find((b) => b.id === bookingId);
-    if (firebaseUser && target && !target.providerId.startsWith('seed_')) {
-      if (nextStatus === 'completed' && (target.clientId !== firebaseUser.uid || target.status !== 'delivered' || target.paymentStatus !== 'paid')) {
-        throw new Error('Only the paying buyer can confirm a paid delivery that the seller has marked delivered.');
-      }
-      try {
-        await updateDoc(doc(db, 'bookings', bookingId), {
-          status: nextStatus,
-          ...(nextStatus === 'completed' ? { buyerConfirmedAt: serverTimestamp() } : {}),
-          updatedAt: serverTimestamp(),
-        });
-        if (target.clientId === firebaseUser.uid && nextStatus === 'completed') {
-          try {
-            const notificationId = bookingId + '_buyer_confirmed_' + Date.now();
-            await setDoc(doc(db, 'notifications', notificationId), {
-              id: notificationId,
-              recipientId: target.providerOwnerId,
-              bookingId,
-              type: 'payment_received',
-              title: 'Buyer confirmed completion',
-              message: 'The buyer confirmed the service was completed. Earnings are awaiting wallet-ledger release.',
-              read: false,
-              createdAt: serverTimestamp(),
-            });
-          } catch (notificationError) {
-            console.warn('Completion was recorded, but the seller notification could not be saved.', notificationError);
-          }
-        }
-        if (target.providerOwnerId === firebaseUser.uid && nextStatus === 'confirmed') {
-          try {
-            const notificationId = `${bookingId}_accepted_${Date.now()}`;
-            await setDoc(doc(db, 'notifications', notificationId), {
-              id: notificationId,
-              recipientId: target.clientId,
-              bookingId,
-              type: 'booking_accepted',
-              title: 'Your booking was accepted',
-              message: `${target.providerName} accepted your service request.`,
-              read: false,
-              createdAt: serverTimestamp(),
-            });
-          } catch (notificationError) {
-            console.warn('Booking accepted; notification write is pending Firestore rules publication.', notificationError);
-          }
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `bookings/${bookingId}`);
-      }
-    } else {
-      setBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: nextStatus } : b))
-      );
-    }
-  };
-
-  const handleMarkNotificationRead = async (notificationId: string) => {
-    if (!firebaseUser) return;
+  function addSite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
     try {
-      await updateDoc(doc(db, 'notifications', notificationId), { read: true });
+      const normalized = normalizeUrl(url);
+      if (sites.some((site) => site.url === normalized)) {
+        setError('That website is already in your workspace.');
+        return;
+      }
+      setSites((current) => [...current, {
+        id: crypto.randomUUID(),
+        url: normalized,
+        label: label.trim() || new URL(normalized).hostname,
+        createdAt: Date.now()
+      }]);
+      setUrl('');
+      setLabel('');
+      setShowAdd(false);
+      setNotice('Website added to your workspace. Monitoring activation is coming in the next setup step.');
+      window.setTimeout(() => setNotice(''), 5000);
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `notifications/${notificationId}`);
+      setError(err instanceof Error ? err.message : 'Please check the website address.');
     }
-  };
-
-  const handleActivatePlan = async (params: {
-    planId: WhopPlanId;
-    whopMembershipId: string;
-    whopCheckoutId: string;
-  }) => {
-    if (!firebaseUser) throw new Error('Sign in to manage your subscription.');
-    if (params.planId !== 'starter') {
-      throw new Error('Paid plans are activated automatically after Whop verifies your payment. Please wait for the confirmation.');
-    }
-    const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/whop/subscriptions/starter', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as { error?: string };
-      throw new Error(body.error ?? 'Could not activate Starter plan.');
-    }
-    setSubscription({
-      userId: firebaseUser.uid,
-      planId: 'starter',
-      whopMembershipId: `starter_${firebaseUser.uid}`,
-      whopCheckoutId: '',
-      status: 'active',
-      monthlyPriceCents: 0,
-      currentPeriodEnd: '2099-12-31T23:59:59.000Z',
-    });
-  };
-
-  const handleDeleteOwnService = async (providerId: string) => {
-    if (!firebaseUser || providerId !== firebaseUser.uid) throw new Error('You can only delete your own service.');
-    const confirmed = window.confirm('Delete your service listing? This cannot be undone.');
-    if (!confirmed) return;
-    await deleteDoc(doc(db, 'providers', providerId));
-    setSelectedProvider((current) => current?.id === providerId ? null : current);
-    setActiveTab('directory');
-  };
-
-  const handleSetProviderActive = async (providerId: string, active: boolean) => {
-    if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isActive: active, updatedAt: serverTimestamp() });
-  };
-
-  const handleSetProviderVerified = async (providerId: string, verified: boolean) => {
-    if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isVerified: verified, updatedAt: serverTimestamp() });
-  };
-
-  const handleUpdateMembershipStatus = async (nextStatus: SubscriptionStatus) => {
-    // The server route has already synced the verified Whop membership status.
-    setSubscription((prev) => ({ ...prev, status: nextStatus }));
-  };
-
-  if (!authReady) {
-    return <div className="min-h-screen flex items-center justify-center bg-guild-950 text-guild-100">Loading Skilvra…</div>;
   }
 
-  if (!firebaseUser) {
-    return (
-      <SignInModal
-        isOpen
-        onClose={() => {}}
-        onGoogleSignIn={handleGoogleSignIn}
-        onEmailSignUp={handleEmailSignUp}
-        onEmailSignIn={handleEmailSignIn}
-      />
-    );
+  function removeSite(id: string) {
+    setSites((current) => current.filter((site) => site.id !== id));
   }
 
   return (
-    <div className="min-h-[100dvh] w-full min-w-0 flex flex-col overflow-x-clip bg-guild-950 text-guild-100">
-      <Header
-        activeTab={activeTab}
-        onNavigate={handleNavigate}
-        isSignedIn={isSignedIn}
-        hasProfile={Boolean(currentUserProfile)}
-        isSeller={userRole === 'seller'}
-        isAdmin={isAdmin}
-        unreadNotifications={notifications.filter((item) => !item.read).length}
-        userName={isSignedIn ? activeUserName : null}
-        searchQuery={filters.query}
-        onSearchChange={(query) => setFilters((prev) => ({ ...prev, query }))}
-        onOpenSignIn={() => setSignInModalOpen(true)}
-        onOpenAccount={() => setAccountDrawerOpen(true)}
-      />
+    <div className="orvanta-shell">
+      <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
+        <a className="brand" href="#" aria-label="ORVANTA home">
+          <span className="brand-mark"><Radar size={22} strokeWidth={2.2} /></span>
+          <span>ORVANTA<span className="brand-dot">.</span><small>Digital reliability</small></span>
+        </a>
+        <div className="workspace-switch"><span className="workspace-avatar">W</span><span><b>Workspace</b><small>Personal account</small></span><ChevronDown size={16}/></div>
+        <p className="nav-label">WORKSPACE</p>
+        <nav className="main-nav">
+          <a className="nav-link active" href="#overview"><LayoutDashboard size={18}/> Overview</a>
+          <a className="nav-link" href="#websites" onClick={() => setMobileNav(false)}><Globe2 size={18}/> Websites <span className="nav-count">{hostCount}</span></a>
+          <a className="nav-link" href="#insights"><Sparkles size={18}/> AI insights <span className="nav-soon">SOON</span></a>
+          <a className="nav-link" href="#reports"><TrendingUp size={18}/> Reports</a>
+          <a className="nav-link" href="#alerts"><Bell size={18}/> Alerts</a>
+        </nav>
+        <p className="nav-label nav-label-spaced">PREFERENCES</p>
+        <nav className="main-nav">
+          <a className="nav-link" href="#settings"><Settings2 size={18}/> Settings</a>
+          <a className="nav-link" href="#help"><LifeBuoy size={18}/> Help centre</a>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="upgrade-card"><span className="upgrade-icon"><Zap size={17}/></span><b>Stay ahead of downtime</b><p>Get proactive alerts and clear insights as soon as monitoring is activated.</p><a href="#plans">Explore plans <ArrowUpRight size={14}/></a></div>
+          <div className="profile-row"><span className="profile-avatar">O</span><span><b>Workspace owner</b><small>Free preview</small></span><MoreDots/></div>
+        </div>
+      </aside>
 
-      <main className="w-full min-w-0 flex-1 pb-16 md:pb-0">
-        {(activeTab === 'home' || activeTab === 'directory' || activeTab === 'onlineServices' || activeTab === 'localServices') && (
-          <DiscoveryFeed
-            providers={allProviders}
-            filteredProviders={filteredProviders}
-            currentUserId={activeUserId}
-            onEditOwnService={() => handleNavigate('profile')}
-            onDeleteOwnService={handleDeleteOwnService}
-            reviews={reviews}
-            filters={filters}
-            onFiltersChange={setFilters}
-            onSelectProvider={(provider) => setSelectedProvider(provider)}
-          />
-        )}
+      {mobileNav && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
+      <main className="main-area" id="overview">
+        <header className="topbar">
+          <button className="icon-button mobile-menu" onClick={() => setMobileNav(!mobileNav)} aria-label="Toggle menu"><Menu size={20}/></button>
+          <div className="breadcrumb">Workspace <span>/</span> <b>Overview</b></div>
+          <div className="topbar-actions"><span className="preview-pill"><span/> Preview environment</span><button className="icon-button" aria-label="Help"><CircleHelp size={19}/></button><button className="icon-button notification-button" aria-label="Notifications"><Bell size={19}/><i/></button><span className="top-avatar">O</span></div>
+        </header>
 
-        {activeTab === 'profile' && (
-          <ProfileOnboardingView
-            existingProfile={currentUserProfile}
-            defaultFullName={activeUserName === 'Preview Member' ? '' : activeUserName}
-            activePlanId={subscription.planId}
-            isFirstTimePrompt={firstTimeOnboarding && !currentUserProfile}
-            emailVerified={firebaseUser?.emailVerified ?? false}
-            activeMode={userRole}
-            onChangeActiveMode={handleActiveModeChange}
-            onSendVerificationEmail={handleSendVerificationEmail}
-            onRefreshEmailVerification={handleRefreshEmailVerification}
-            onSaveProfile={handleSaveProfile}
-            onSkipToDirectory={() => setActiveTab('directory')}
-          />
-        )}
+        <div className="page-content">
+          <section className="welcome-row">
+            <div><div className="eyebrow"><span className="eyebrow-line"/> YOUR DIGITAL COMMAND CENTRE</div><h1>Good to see you<span className="heading-period">.</span></h1><p className="subheading">A clearer view of your websites starts here.</p></div>
+            <button className="button button-primary" onClick={() => setShowAdd(true)}><Plus size={18}/> Add website</button>
+          </section>
 
-        {activeTab === 'bookings' && (
-          <BookingsView
-            bookings={bookings}
-            currentUserId={activeUserId}
-            onUpdateBookingStatus={handleUpdateBookingStatus}
-            onSellerDelivered={handleSellerDelivered}
-            onApproveAndPay={handleApproveAndPay}
-            onRetryPayout={handleRetryPayout}
-            onExploreDirectory={() => setActiveTab('directory')}
-          />
-        )}
+          <section className="hero-panel">
+            <div className="hero-copy"><span className="hero-kicker"><ShieldCheck size={14}/> DIGITAL RELIABILITY, REIMAGINED</span><h2>Know when your<br/><em>online world</em> needs you.</h2><p>Bring your websites into one calm, intelligent workspace. ORVANTA is being set up to watch over your digital presence and help you act before small issues become big problems.</p><button className="button button-light" onClick={() => setShowAdd(true)}>Connect your first website <ArrowUpRight size={16}/></button></div>
+            <div className="hero-visual" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit-core"><Radar size={43}/></div><div className="float-chip chip-top"><span className="chip-dot cyan"/> Reliability intelligence</div><div className="float-chip chip-bottom"><Activity size={14}/> One view. More control.</div><div className="visual-spark spark-one">✦</div><div className="visual-spark spark-two">✧</div></div>
+          </section>
 
-        {activeTab === 'requests' && <RequestsView requests={buyerRequests} offers={requestOffers} currentUserId={activeUserId} currentUserName={activeUserName} role={userRole} onCreateRequest={handleCreateBuyerRequest} onSendOffer={handleSendRequestOffer} />}
+          <section className="metrics-grid" aria-label="Workspace summary">
+            <Metric icon={<Globe2 size={18}/>} label="Websites added" value={String(hostCount)} note="In this workspace" tone="blue"/>
+            <Metric icon={<Activity size={18}/>} label="Monitoring status" value="Not active" note="Engine setup is next" tone="amber"/>
+            <Metric icon={<Bell size={18}/>} label="Alerts sent" value="—" note="Available after activation" tone="violet"/>
+            <Metric icon={<Clock3 size={18}/>} label="Last check" value="—" note="No checks run yet" tone="green"/>
+          </section>
 
-        {activeTab === 'notifications' && (
-          <NotificationsView
-            notifications={notifications}
-            onOpenBooking={() => setActiveTab('bookings')}
-            onMarkRead={handleMarkNotificationRead}
-          />
-        )}
+          <section className="content-grid">
+            <div className="panel websites-panel" id="websites">
+              <div className="panel-heading"><div><h3>Your websites</h3><p>Manage the sites you want ORVANTA to look after.</p></div><button className="button button-outline button-small" onClick={() => setShowAdd(true)}><Plus size={15}/> Add site</button></div>
+              {sites.length === 0 ? <div className="empty-state"><div className="empty-icon"><Globe2 size={25}/></div><h4>Your workspace is ready</h4><p>Add a website to create your monitoring list. Live checks will be enabled once we connect the monitoring engine.</p><button className="button button-primary" onClick={() => setShowAdd(true)}><Plus size={17}/> Add your first website</button></div> : <div className="site-list">{sites.map((site) => <div className="site-row" key={site.id}><span className="site-favicon"><Globe2 size={18}/></span><span className="site-info"><b>{site.label}</b><small>{site.url}</small></span><span className="status-tag status-pending"><span/> Setup pending</span><button className="icon-button remove-button" onClick={() => removeSite(site.id)} aria-label={`Remove ${site.label}`}><X size={17}/></button></div>)}</div>}
+            </div>
+            <div className="right-column">
+              <div className="panel setup-panel"><div className="panel-heading"><div><h3>Getting started</h3><p>Your launch checklist</p></div><span className="progress-count">1 / 4</span></div><div className="progress-track"><span/></div><div className="checklist"><Checklist done label="Create your ORVANTA workspace"/><Checklist done={hostCount > 0} label="Add your first website"/><Checklist label="Activate automated monitoring"/><Checklist label="Enable AI insights and reports"/></div></div>
+              <div className="insight-card" id="insights"><div className="insight-icon"><Sparkles size={18}/></div><div><span className="insight-label">COMING NEXT</span><h3>Intelligence that explains, not overwhelms.</h3><p>AI summaries will turn technical website issues into clear next steps.</p></div><ArrowUpRight className="insight-arrow" size={18}/></div>
+            </div>
+          </section>
 
-        {activeTab === 'legal' && <LegalPolicyView policy={window.location.pathname === '/refund-policy' ? 'refund' : 'terms'} onBack={() => handleNavigate('home')} />}
-
-        {activeTab === 'payouts' && (
-          <ProviderDashboard
-            user={firebaseUser}
-            bookings={bookings}
-            currentUserId={activeUserId}
-            planId={subscription.planId}
-            onMarkDelivered={handleSellerDelivered}
-            onRetryPayout={handleRetryPayout}
-            onUpgrade={() => handleNavigate('subscriptions')}
-          />
-        )}
-
-        {activeTab === 'admin' && (
-          <MarketplaceOperations
-            providers={firestoreProviders}
-            bookings={bookings}
-            isAdmin={isAdmin}
-            onSetProviderActive={handleSetProviderActive}
-            onSetProviderVerified={handleSetProviderVerified}
-          />
-        )}
-
-        {activeTab === 'subscriptions' && (
-          <SubscriptionsView
-            subscription={subscription}
-            whopLiveConfigured={whopLiveConfigured}
-            getAuthToken={async () => {
-              if (!firebaseUser) throw new Error('Sign in before making a payment.');
-              return firebaseUser.getIdToken();
-            }}
-            onActivatePlan={handleActivatePlan}
-            onUpdateMembershipStatus={handleUpdateMembershipStatus}
-          />
-        )}
+          <footer className="page-footer"><span>© {new Date().getFullYear()} ORVANTA. Built for a more reliable web.</span><span><LockKeyhole size={13}/> Your workspace data stays yours.</span></footer>
+        </div>
       </main>
 
-      <footer className="w-full min-w-0 border-t border-guild-800 bg-guild-950">
-        <div className="mx-auto flex max-w-[1240px] flex-col items-center justify-between gap-4 px-6 py-6 text-xs text-guild-500 sm:flex-row">
-          <span>Skilvra · Online &amp; Physical Service Marketplace</span>
-          <div className="flex items-center gap-6">
-            <button
-              type="button"
-              onClick={() => handleNavigate('directory')}
-              className="cursor-pointer transition-colors hover:text-emerald-300"
-            >
-              Directory
-            </button>
-            {isSignedIn && <button
-              type="button"
-              onClick={() => handleNavigate('profile')}
-              className="cursor-pointer transition-colors hover:text-emerald-300"
-            >
-              Professional Profile
-            </button>}
-            <button
-              type="button"
-              onClick={() => handleNavigate('subscriptions')}
-              className="cursor-pointer transition-colors hover:text-emerald-300"
-            >
-              Whop Billing
-            </button>
-          </div>
-        </div>
-      </footer>
-
-      <AccountDrawer
-        open={accountDrawerOpen}
-        user={firebaseUser}
-        displayName={activeUserName}
-        planId={subscription.planId}
-        isAdmin={isAdmin}
-        isSeller={userRole === 'seller'}
-        onClose={() => setAccountDrawerOpen(false)}
-        onNavigate={(route) => {
-          if (route === 'legal') { handleNavigate('legal'); return; }
-          if (route === 'admin') { handleNavigate('admin'); return; }
-          handleNavigate(route);
-        }}
-        onSendVerification={handleSendVerificationEmail}
-        onSignOut={handleSignOut}
-      />
-
-      <SignInModal
-        isOpen={signInModalOpen}
-        onClose={() => setSignInModalOpen(false)}
-        onGoogleSignIn={handleGoogleSignIn}
-        onEmailSignUp={handleEmailSignUp}
-        onEmailSignIn={handleEmailSignIn}
-      />
-
-      <ProviderDetailModal
-        key={selectedProvider?.id ?? 'none'}
-        provider={selectedProvider}
-        clientId={activeUserId}
-        clientName={activeUserName}
-        clientEmail={firebaseUser?.email ?? ''}
-        onClose={() => setSelectedProvider(null)}
-        onConfirmBooking={handleConfirmBooking}
-        onEditOwnService={() => { setSelectedProvider(null); handleNavigate('profile'); }}
-        onDeleteOwnService={handleDeleteOwnService}
-      />
-
-      <FixedBottomNav
-        active={accountDrawerOpen ? 'account' : activeTab === 'bookings' ? 'orders' : activeTab === 'notifications' ? 'messages' : activeTab === 'requests' ? 'requests' : 'explore'}
-        orderCount={bookings.filter((booking) => booking.status === 'pending' && (booking.clientId === activeUserId || booking.providerOwnerId === activeUserId)).length}
-        onNavigate={(tab: Exclude<MobileNavTab, 'account'>) => {
-          if (tab === 'explore') handleNavigate('directory');
-          else if (tab === 'orders') handleNavigate('bookings');
-          else if (tab === 'requests') handleNavigate('requests');
-          else handleNavigate('notifications');
-        }}
-        onAccount={() => setAccountDrawerOpen(true)}
-      />
+      {notice && <div className="toast"><Check size={17}/>{notice}</div>}
+      {showAdd && <div className="modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAdd(false); }}><section className="add-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button className="modal-close icon-button" onClick={() => setShowAdd(false)} aria-label="Close"><X size={19}/></button><div className="modal-icon"><Link2 size={22}/></div><span className="eyebrow">EXPAND YOUR WORKSPACE</span><h2 id="modal-title">Add a website</h2><p className="modal-description">Save a website to your ORVANTA workspace. Automated monitoring will be connected in the next build step.</p><form onSubmit={addSite}><label htmlFor="site-url">Website address</label><input id="site-url" autoFocus placeholder="https://example.com" value={url} onChange={(e) => setUrl(e.target.value)} /><label htmlFor="site-label">Display name <span>(optional)</span></label><input id="site-label" placeholder="My business website" value={label} onChange={(e) => setLabel(e.target.value)} />{error && <p className="form-error">{error}</p>}<button className="button button-primary modal-submit" type="submit"><Plus size={17}/> Add website</button></form><p className="modal-footnote"><LockKeyhole size={13}/> This preview saves website entries in this browser only.</p></section></div>}
     </div>
   );
 }
 
-export default function App() {
-  return (
-    <ErrorBoundary>
-      <MarketplaceApp />
-    </ErrorBoundary>
-  );
+function Metric({ icon, label, value, note, tone }: { icon: React.ReactNode; label: string; value: string; note: string; tone: string }) {
+  return <article className="metric-card"><span className={`metric-icon ${tone}`}>{icon}</span><span className="metric-label">{label}</span><strong>{value}</strong><small>{note}</small></article>;
 }
+function Checklist({ done = false, label }: { done?: boolean; label: string }) {
+  return <div className="check-row"><span className={done ? 'check-circle checked' : 'check-circle'}>{done && <Check size={12}/>}</span><span className={done ? 'check-done' : ''}>{label}</span>{done && <span className="check-status">DONE</span>}</div>;
+}
+function MoreDots() { return <span className="more-dots">···</span>; }
