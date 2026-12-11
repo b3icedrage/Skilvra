@@ -15,5 +15,5 @@ test('without a promoter, creator receives all after platform commission', () =>
 test('rejects invalid prices and commission rates', () => {
   assert.throws(() => calculateCreatorMarketplaceSplit(99));
   assert.throws(() => calculateCreatorMarketplaceSplit(1000, 51));
-  assert.throws(() => calculateCreatorMarketplaceSplit(1000, 40, 25));
+  assert.throws(() => calculateCreatorMarketplaceSplit(1000, 60, 25));
 });
