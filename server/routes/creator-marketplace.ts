@@ -39,7 +39,7 @@ export default async function handler(req: any, res: any) {
         if (!snap.exists || snap.data()?.buyerId !== user.uid) return res.status(404).json({ error: 'Order not found.' });
         const order = snap.data()!;
         if (order.paymentStatus !== 'paid') return res.status(409).json({ error: 'Payment has not been confirmed yet.' });
-        return res.status(200).json({ order: { id, paymentStatus: order.paymentStatus, productTitle: order.productTitle, deliveryInstructions: order.deliveryInstructions, creatorEarningsCents: order.creatorEarningsCents, promoterCommissionCents: order.promoterCommissionCents } });
+        return res.status(200).json({ order: { id, paymentStatus: order.paymentStatus, productTitle: order.productTitle, deliveryInstructions: order.deliveryInstructions, creatorEarningsCents: order.creatorEarningsCents, promoterCommissionCents: order.promoterCommissionCents, disputeStatus: order.disputeStatus ?? null } });
       }
       if (action === 'mine') {
         const user = await verifyFirebaseRequest(req);
