@@ -175,11 +175,22 @@ async function readLimitedBody(response: Response, maxBytes: number): Promise<st
 }
 
 export async function scanInternalLinks(start: URL): Promise<{ scanned: number; broken: Array<{ url: string; status: number | null; error: string | null }> }> {
-  await assertPublicHost(start.hostname);
-  const page = await fetch(start, { redirect: 'follow', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'SkilvraMonitor/1.0' } });
-  if (!page.ok) {
+  let pageUrl = start;
+  let page: Response | null = null;
+  for (let redirects = 0; redirects <= 3; redirects++) {
+    await assertPublicHost(pageUrl.hostname);
+    page = await fetch(pageUrl, { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'SkilvraMonitor/1.0' } });
+    if (![301, 302, 303, 307, 308].includes(page.status)) break;
+    const location = page.headers.get('location');
     await page.body?.cancel();
-    throw new Error('The website homepage returned HTTP ' + page.status + '.');
+    if (!location || redirects === 3) throw new Error('Homepage redirect limit exceeded.');
+    pageUrl = new URL(location, pageUrl);
+    if (!['http:', 'https:'].includes(pageUrl.protocol)) throw new Error('Homepage redirected to an unsupported protocol.');
+  }
+  if (!page || !page.ok) {
+    const status = page?.status ?? 0;
+    await page?.body?.cancel();
+    throw new Error('The website homepage returned HTTP ' + status + '.');
   }
   const html = await readLimitedBody(page, 1024 * 1024);
   const hrefs = Array.from(html.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"'#]+)["'][^>]*>/gi))
