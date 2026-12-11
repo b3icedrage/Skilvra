@@ -111,7 +111,7 @@ export default async function handler(req: any, res: any) {
       if (!Number.isSafeInteger(priceCents) || priceCents < 100 || priceCents > 5_000_000) return res.status(400).json({ error: 'Price must be between $1 and $50,000 USD.' });
       try { calculateCreatorMarketplaceSplit(priceCents, promoterRatePercent, 15); } catch (e) { return res.status(400).json({ error: e instanceof Error ? e.message : 'Invalid commission.' }); }
       if (deliveryInstructions.length < 5) return res.status(400).json({ error: 'Add buyer delivery instructions or a download link. Buyers only see this after confirmed payment.' });
-      const creatorName = cleanText(user.name || user.email?.split('@')[0] || 'Creator', 70);
+      const creatorName = cleanText(user.email?.split('@')[0] || 'Creator', 70);
       const ref = await products().add({
         title, description, category, priceCents, currency: 'USD', creatorId: user.uid,
         creatorName, promoterRatePercent, deliveryInstructions, status: 'active',
@@ -133,7 +133,7 @@ export default async function handler(req: any, res: any) {
       const code = crypto.randomBytes(9).toString('base64url');
       await referrals().doc(code).create({
         code, productId, productTitle: product.title, creatorId: product.creatorId,
-        promoterId: user.uid, promoterName: cleanText(user.name || user.email?.split('@')[0] || 'Promoter', 70),
+        promoterId: user.uid, promoterName: cleanText(user.email?.split('@')[0] || 'Promoter', 70),
         commissionRatePercent,
         clicks: 0, status: 'active', createdAt: FieldValue.serverTimestamp(),
       });
