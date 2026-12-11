@@ -5,6 +5,7 @@ type RouteLoader = () => Promise<{ default: Handler }>;
 
 const routes: Record<string, RouteLoader> = {
   'base-splits/intent': () => import('../server/base-splits-routes/intent.js'),
+  'base-splits/progress': () => import('../server/base-splits-routes/progress.js'),
   'base-splits/verify': () => import('../server/base-splits-routes/verify.js'),
   'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
   'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
