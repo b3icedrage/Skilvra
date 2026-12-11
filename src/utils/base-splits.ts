@@ -25,10 +25,19 @@ export async function payBookingWithBaseUsdc(args: {
 }): Promise<void> {
   const projectId = (import.meta as any).env?.VITE_WALLETCONNECT_PROJECT_ID as string | undefined;
   if (!projectId) throw new Error('External wallet connection is not configured.');
+  const storageKey = 'skilvra:base-usdc:' + args.bookingId;
+  let localProgress: Record<string, string> = {};
+  try { localProgress = JSON.parse(localStorage.getItem(storageKey) || '{}') as Record<string, string>; } catch { localProgress = {}; }
   const { provider, address, chainId } = await connectWalletConnectWallet(projectId);
   if (Number(BigInt(chainId)) !== BASE_CHAIN_ID) throw new Error('Connect your wallet to Base before continuing.');
 
   const account = address as Address;
+  const savedBuyer = String((args.intent as any).buyerAddress || localProgress.buyerAddress || '');
+  if (savedBuyer && savedBuyer.toLowerCase() !== account.toLowerCase()) throw new Error('Reconnect the same wallet that started this Base USDC payment.');
+  const persistLocal = (patch: Record<string, string>) => {
+    localProgress = { ...localProgress, buyerAddress: account, ...patch };
+    localStorage.setItem(storageKey, JSON.stringify(localProgress));
+  };
   const publicClient = createPublicClient({ chain: base, transport: http('https://mainnet.base.org') });
   const walletClient = createWalletClient({ account, chain: base, transport: custom(provider as any) });
   const splits = new SplitsClient({ chainId: BASE_CHAIN_ID, publicClient, walletClient } as any);
@@ -43,11 +52,8 @@ export async function payBookingWithBaseUsdc(args: {
     if (!response.ok || result.saved !== true) throw new Error(result.error || 'Could not save payment progress. Do not pay again; retry from the same booking.');
   };
 
-  let splitAddress = (args.intent as any).splitAddress as Address | undefined;
-  let createTxHash = (args.intent as any).createTxHash as string | undefined;
-  if ((args.intent as any).buyerAddress && String((args.intent as any).buyerAddress).toLowerCase() !== account.toLowerCase()) {
-    throw new Error('Reconnect the same wallet that started this Base USDC payment.');
-  }
+  let splitAddress = ((args.intent as any).splitAddress || localProgress.splitAddress) as Address | undefined;
+  let createTxHash = ((args.intent as any).createTxHash || localProgress.createTxHash) as string | undefined;
   if (!splitAddress || !createTxHash) {
     const created = await splits.splitV2.createSplit({
       recipients: [
@@ -64,10 +70,11 @@ export async function payBookingWithBaseUsdc(args: {
     splitAddress = created.splitAddress;
     createTxHash = created.event.transactionHash;
     if (!splitAddress || !createTxHash) throw new Error('0xSplits did not confirm the new payment split.');
+    persistLocal({ splitAddress, createTxHash });
     await saveProgress('split_created', splitAddress, createTxHash);
   }
 
-  let transferTxHash = (args.intent as any).transferTxHash as string | undefined;
+  let transferTxHash = ((args.intent as any).transferTxHash || localProgress.transferTxHash) as string | undefined;
   if (!transferTxHash) {
     transferTxHash = await walletClient.writeContract({
       address: BASE_USDC, abi: USDC_ABI, functionName: 'transfer',
@@ -75,10 +82,11 @@ export async function payBookingWithBaseUsdc(args: {
     });
     const transferReceipt = await publicClient.waitForTransactionReceipt({ hash: transferTxHash as any });
     if (transferReceipt.status !== 'success') throw new Error('The USDC transfer did not confirm.');
+    persistLocal({ splitAddress, createTxHash, transferTxHash });
     await saveProgress('usdc_transferred', splitAddress, transferTxHash);
   }
 
-  let distributeTxHash = (args.intent as any).distributeTxHash as string | undefined;
+  let distributeTxHash = ((args.intent as any).distributeTxHash || localProgress.distributeTxHash) as string | undefined;
   if (!distributeTxHash) {
     const distribution = await splits.splitV2.distribute({
       splitAddress, tokenAddress: BASE_USDC, distributorAddress: account, chainId: BASE_CHAIN_ID,
@@ -87,6 +95,7 @@ export async function payBookingWithBaseUsdc(args: {
     if (!distributeTxHash) throw new Error('0xSplits did not confirm the distribution transaction.');
     const distributionReceipt = await publicClient.waitForTransactionReceipt({ hash: distributeTxHash as any });
     if (distributionReceipt.status !== 'success') throw new Error('USDC reached the split, but distribution did not confirm. Do not pay again; retry from the same booking.');
+    persistLocal({ splitAddress, createTxHash, transferTxHash, distributeTxHash });
     await saveProgress('distributed', splitAddress, distributeTxHash);
   }
   const response = await fetch('/api/base-splits/verify', {
@@ -103,6 +112,7 @@ export async function payBookingWithBaseUsdc(args: {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.verified !== true) {
-    throw new Error(result.error || 'Transactions were submitted, but Skilvra has not verified them yet. Do not pay again; contact support with split address ' + splitAddress);
+    throw new Error(result.error || 'Transactions were submitted, but Skilvra has not verified them yet. Do not pay again; retry from the same booking or contact support with split address ' + splitAddress);
   }
+  localStorage.removeItem(storageKey);
 }
