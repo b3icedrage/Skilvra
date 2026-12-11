@@ -1,0 +1,26 @@
+name: Stripe Connect tests
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/stripe.ts'
+      - 'server/stripe.test.ts'
+      - 'server/stripe-routes/**'
+      - 'api/dispatch.ts'
+      - 'package.json'
+      - 'bun.lock'
+      - 'tsconfig.json'
+      - '.github/workflows/stripe-connect-tests.yml'
+  push:
+    branches: [feat/stripe-connect-15-85-test]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - run: bun run build
