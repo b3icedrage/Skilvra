@@ -202,7 +202,7 @@ export async function scanInternalLinks(start: URL): Promise<{ scanned: number; 
     .map((match) => match[1].trim())
     .filter((href) => href && !/^(mailto:|tel:|javascript:|data:)/i.test(href));
   const targets = Array.from(new Set(hrefs.map((href) => {
-    try { return new URL(href, start).href; } catch { return ''; }
+    try { return new URL(href, pageUrl).href; } catch { return ''; }
   }).filter(Boolean))).filter((href) => {
     try {
       const target = new URL(href);
@@ -213,14 +213,25 @@ export async function scanInternalLinks(start: URL): Promise<{ scanned: number; 
   for (let i = 0; i < targets.length; i += 4) {
     const batch = targets.slice(i, i + 4);
     const results = await Promise.all(batch.map(async (href) => {
-      const target = new URL(href);
-      await assertPublicHost(target.hostname);
+      let target = new URL(href);
       try {
-        const response = await fetch(target, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(7000), headers: { 'User-Agent': 'SkilvraMonitor/1.0' } });
-        const status = response.status;
-        await response.body?.cancel();
-        if (status >= 400 || [301, 302, 303, 307, 308].includes(status)) return { url: href, status, error: 'HTTP ' + status };
-        return null;
+        for (let redirects = 0; redirects <= 3; redirects++) {
+          await assertPublicHost(target.hostname);
+          const response = await fetch(target, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(7000), headers: { 'User-Agent': 'SkilvraMonitor/1.0' } });
+          if ([301, 302, 303, 307, 308].includes(response.status)) {
+            const location = response.headers.get('location');
+            await response.body?.cancel();
+            if (!location || redirects === 3) return { url: href, status: response.status, error: 'Redirect limit exceeded.' };
+            target = new URL(location, target);
+            if (!['http:', 'https:'].includes(target.protocol)) return { url: href, status: response.status, error: 'Unsupported redirect protocol.' };
+            continue;
+          }
+          const status = response.status;
+          await response.body?.cancel();
+          if (status >= 400) return { url: href, status, error: 'HTTP ' + status };
+          return null;
+        }
+        return { url: href, status: null, error: 'Redirect limit exceeded.' };
       } catch (error) {
         return { url: href, status: null, error: error instanceof Error ? error.message.slice(0, 140) : 'Link check failed.' };
       }
