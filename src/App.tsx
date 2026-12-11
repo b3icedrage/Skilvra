@@ -788,19 +788,19 @@ function MarketplaceApp() {
     else window.alert(result.reason || 'Payout status: ' + (result.status || 'processing'));
   };
 
-  const handleApproveAndPay = async (bookingId: string, payCurrency: string) => {
+  const handleApproveAndPay = async (bookingId: string, _payCurrency: string) => {
     if (!firebaseUser) {
       setSignInModalOpen(true);
       return;
     }
     const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/nowpayments/booking-checkout', {
+    const response = await fetch('/api/stripe/booking-checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ bookingId, payCurrency }),
+      body: JSON.stringify({ bookingId }),
     });
     const data = await response.json().catch(() => ({})) as { checkoutUrl?: string; error?: string };
-    if (!response.ok || !data.checkoutUrl) throw new Error(data.error || 'Could not start NOWPayments checkout.');
+    if (!response.ok || !data.checkoutUrl) throw new Error(data.error || 'Could not start Stripe checkout.');
     window.location.assign(data.checkoutUrl);
   };
 
