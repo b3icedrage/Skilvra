@@ -1,4 +1,4 @@
-import { SplitsClient, SplitV2Type } from '@0xsplits/splits-sdk';
+import { SplitsClient } from '@0xsplits/splits-sdk';
 import { createPublicClient, createWalletClient, custom, http, parseAbi, type Address } from 'viem';
 import { base } from 'viem/chains';
 import { connectWalletConnectWallet } from './evm-wallet';
@@ -35,7 +35,7 @@ export async function payBookingWithBaseUsdc(args: {
     ],
     distributorFeePercent: 0,
     totalAllocationPercent: 100,
-    splitType: SplitV2Type.Push,
+    splitType: 'push' as any,
     ownerAddress: account,
     creatorAddress: account,
     chainId: BASE_CHAIN_ID,
@@ -55,13 +55,15 @@ export async function payBookingWithBaseUsdc(args: {
   const transferReceipt = await publicClient.waitForTransactionReceipt({ hash: transferTxHash });
   if (transferReceipt.status !== 'success') throw new Error('The USDC transfer did not confirm.');
 
-  const distribution = await splits.splitV2.submitDistributeTransaction({
+  const distribution = await splits.splitV2.distribute({
     splitAddress,
     tokenAddress: BASE_USDC,
     distributorAddress: account,
     chainId: BASE_CHAIN_ID,
   });
-  const distributionReceipt = await publicClient.waitForTransactionReceipt({ hash: distribution.txHash });
+  const distributeTxHash = distribution.event.transactionHash;
+  if (!distributeTxHash) throw new Error('0xSplits did not confirm the distribution transaction.');
+  const distributionReceipt = await publicClient.waitForTransactionReceipt({ hash: distributeTxHash });
   if (distributionReceipt.status !== 'success') throw new Error('USDC reached the split, but distribution did not confirm. Do not pay again; contact Skilvra support with the split address: ' + splitAddress);
 
   const response = await fetch('/api/base-splits/verify', {
@@ -73,7 +75,7 @@ export async function payBookingWithBaseUsdc(args: {
       splitAddress,
       createTxHash,
       transferTxHash,
-      distributeTxHash: distribution.txHash,
+      distributeTxHash,
     }),
   });
   const result = await response.json().catch(() => ({}));
