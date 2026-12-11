@@ -4,6 +4,8 @@ type Handler = (req: any, res: any) => any;
 type RouteLoader = () => Promise<{ default: Handler }>;
 
 const routes: Record<string, RouteLoader> = {
+  'privy/networks': () => import('../server/privy-routes/networks.js'),
+  'privy/treasury/status': () => import('../server/privy-routes/status.js'),
   'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
   'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
   'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
