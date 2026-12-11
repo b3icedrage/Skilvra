@@ -104,11 +104,13 @@ export default async function handler(req: any, res: any) {
       if (!productSnap.exists || productSnap.data()?.status !== 'active') return res.status(404).json({ error: 'Active product not found.' });
       const product = productSnap.data()!;
       if (product.creatorId === user.uid) return res.status(400).json({ error: 'Creators cannot earn referral commission on their own products.' });
+      const commissionRatePercent = Number(product.promoterRatePercent ?? 15);
+      if (commissionRatePercent <= 0) return res.status(409).json({ error: 'This creator has not enabled promoter commissions for this product.' });
       const code = crypto.randomBytes(9).toString('base64url');
       await referrals().doc(code).create({
         code, productId, productTitle: product.title, creatorId: product.creatorId,
         promoterId: user.uid, promoterName: cleanText(user.name || user.email?.split('@')[0] || 'Promoter', 70),
-        commissionRatePercent: Number(product.promoterRatePercent ?? 15),
+        commissionRatePercent,
         clicks: 0, status: 'active', createdAt: FieldValue.serverTimestamp(),
       });
       const origin = (process.env.APP_URL || 'https://skilvra.vercel.app').replace(/\/+$/, '');
@@ -139,24 +141,31 @@ export default async function handler(req: any, res: any) {
       const split = calculateCreatorMarketplaceSplit(Number(product.priceCents), promoterRatePercent, 15);
       const orderId = 'skp_' + crypto.randomBytes(12).toString('hex');
       const appUrl = (process.env.APP_URL?.trim() || 'https://skilvra.vercel.app').replace(/\/+$/, '');
-      const invoice = await createInvoice({
-        priceAmount: split.grossCents, orderId, description: 'SKILVRA: ' + String(product.title).slice(0, 100),
-        payCurrency, callbackUrl: appUrl + '/api/nowpayments/webhook',
-        successUrl: appUrl + '/?payment=success&order_id=' + encodeURIComponent(orderId),
-        cancelUrl: appUrl + '/?payment=cancelled&order_id=' + encodeURIComponent(orderId),
-      });
-      const invoiceId = String(invoice.id ?? ''), invoiceUrl = String(invoice.invoice_url ?? '');
-      if (!invoiceId || !/^https:\/\//i.test(invoiceUrl)) throw new Error('NOWPayments did not return a valid hosted invoice URL.');
-      await orders().doc(orderId).create({
+      const orderRef = orders().doc(orderId);
+      await orderRef.create({
         productId, productTitle: product.title, buyerId: user.uid, creatorId: product.creatorId,
         promoterId, promoterRatePercent, promoterCommissionCents: split.promoterCommissionCents,
         creatorEarningsCents: split.creatorEarningsCents, platformFeeCents: split.platformFeeCents,
         grossCents: split.grossCents, currency: 'USD', paymentStatus: 'pending',
-        paymentProvider: 'nowpayments', nowPaymentsInvoiceId: invoiceId,
-        nowPaymentsInvoiceUrl: invoiceUrl, payCurrency, referralCode: promoterId ? referralCode : null,
+        paymentProvider: 'nowpayments', invoiceCreationStatus: 'creating',
+        payCurrency, referralCode: promoterId ? referralCode : null,
         deliveryInstructions: product.deliveryInstructions, createdAt: FieldValue.serverTimestamp(),
       });
-      return res.status(201).json({ checkoutUrl: invoiceUrl, orderId, split });
+      try {
+        const invoice = await createInvoice({
+          priceAmount: split.grossCents, orderId, description: 'SKILVRA: ' + String(product.title).slice(0, 100),
+          payCurrency, callbackUrl: appUrl + '/api/nowpayments/webhook',
+          successUrl: appUrl + '/?payment=success&order_id=' + encodeURIComponent(orderId),
+          cancelUrl: appUrl + '/?payment=cancelled&order_id=' + encodeURIComponent(orderId),
+        });
+        const invoiceId = String(invoice.id ?? ''), invoiceUrl = String(invoice.invoice_url ?? '');
+        if (!invoiceId || !/^https:\/\//i.test(invoiceUrl)) throw new Error('NOWPayments did not return a valid hosted invoice URL.');
+        await orderRef.update({ nowPaymentsInvoiceId: invoiceId, nowPaymentsInvoiceUrl: invoiceUrl, invoiceCreationStatus: 'ready', updatedAt: FieldValue.serverTimestamp() });
+        return res.status(201).json({ checkoutUrl: invoiceUrl, orderId, split });
+      } catch (error) {
+        await orderRef.update({ invoiceCreationStatus: 'failed', invoiceFailureMessage: error instanceof Error ? error.message.slice(0, 180) : 'Invoice creation failed.', updatedAt: FieldValue.serverTimestamp() });
+        throw error;
+      }
     }
 
     return res.status(400).json({ error: 'Unknown marketplace action.' });
