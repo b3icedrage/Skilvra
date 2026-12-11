@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { adminDb, verifyFirebaseRequest, FirebaseRequestAuthError } from '../firebase-admin.js';\nimport type { DocumentData } from 'firebase-admin/firestore';
+import { adminDb, verifyFirebaseRequest, FirebaseRequestAuthError } from '../firebase-admin.js';
+import type { DocumentData } from 'firebase-admin/firestore';
 
 type CheckResult = { status: 'up' | 'down'; statusCode: number | null; latencyMs: number | null; checkedAt: string; error: string | null; sslExpiresAt?: string | null };
 
