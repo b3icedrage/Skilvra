@@ -28,44 +28,62 @@ export async function payBookingWithBaseUsdc(args: {
   const walletClient = createWalletClient({ account, chain: base, transport: custom(provider as any) });
   const splits = new SplitsClient({ chainId: BASE_CHAIN_ID, publicClient, walletClient } as any);
 
-  const created = await splits.splitV2.createSplit({
-    recipients: [
-      { address: args.intent.sellerAddress as Address, percentAllocation: args.intent.sellerPercent },
-      ...(args.intent.platformPercent > 0 ? [{ address: args.intent.platformAddress as Address, percentAllocation: args.intent.platformPercent }] : []),
-    ],
-    distributorFeePercent: 0,
-    totalAllocationPercent: 100,
-    splitType: 'push' as any,
-    ownerAddress: account,
-    creatorAddress: account,
-    chainId: BASE_CHAIN_ID,
-  });
-  const splitAddress = created.splitAddress;
-  const createTxHash = created.event.transactionHash;
-  if (!splitAddress || !createTxHash) throw new Error('0xSplits did not confirm the new payment split.');
+  const saveProgress = async (stage: string, splitAddress: Address, txHash: string) => {
+    const response = await fetch('/api/base-splits/progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + args.idToken },
+      body: JSON.stringify({ bookingId: args.bookingId, stage, buyerAddress: account, splitAddress, txHash }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.saved !== true) throw new Error(result.error || 'Could not save payment progress. Do not pay again; retry from the same booking.');
+  };
 
-  const transferTxHash = await walletClient.writeContract({
-    address: BASE_USDC,
-    abi: USDC_ABI,
-    functionName: 'transfer',
-    args: [splitAddress, BigInt(args.intent.amountUsdc)],
-    account,
-    chain: base,
-  });
-  const transferReceipt = await publicClient.waitForTransactionReceipt({ hash: transferTxHash });
-  if (transferReceipt.status !== 'success') throw new Error('The USDC transfer did not confirm.');
+  let splitAddress = (args.intent as any).splitAddress as Address | undefined;
+  let createTxHash = (args.intent as any).createTxHash as string | undefined;
+  if ((args.intent as any).buyerAddress && String((args.intent as any).buyerAddress).toLowerCase() !== account.toLowerCase()) {
+    throw new Error('Reconnect the same wallet that started this Base USDC payment.');
+  }
+  if (!splitAddress || !createTxHash) {
+    const created = await splits.splitV2.createSplit({
+      recipients: [
+        { address: args.intent.sellerAddress as Address, percentAllocation: args.intent.sellerPercent },
+        ...(args.intent.platformPercent > 0 ? [{ address: args.intent.platformAddress as Address, percentAllocation: args.intent.platformPercent }] : []),
+      ],
+      distributorFeePercent: 0,
+      totalAllocationPercent: 100,
+      splitType: 'push' as any,
+      ownerAddress: account,
+      creatorAddress: account,
+      chainId: BASE_CHAIN_ID,
+    });
+    splitAddress = created.splitAddress;
+    createTxHash = created.event.transactionHash;
+    if (!splitAddress || !createTxHash) throw new Error('0xSplits did not confirm the new payment split.');
+    await saveProgress('split_created', splitAddress, createTxHash);
+  }
 
-  const distribution = await splits.splitV2.distribute({
-    splitAddress,
-    tokenAddress: BASE_USDC,
-    distributorAddress: account,
-    chainId: BASE_CHAIN_ID,
-  });
-  const distributeTxHash = distribution.event.transactionHash;
-  if (!distributeTxHash) throw new Error('0xSplits did not confirm the distribution transaction.');
-  const distributionReceipt = await publicClient.waitForTransactionReceipt({ hash: distributeTxHash });
-  if (distributionReceipt.status !== 'success') throw new Error('USDC reached the split, but distribution did not confirm. Do not pay again; contact Skilvra support with the split address: ' + splitAddress);
+  let transferTxHash = (args.intent as any).transferTxHash as string | undefined;
+  if (!transferTxHash) {
+    transferTxHash = await walletClient.writeContract({
+      address: BASE_USDC, abi: USDC_ABI, functionName: 'transfer',
+      args: [splitAddress, BigInt(args.intent.amountUsdc)], account, chain: base,
+    });
+    const transferReceipt = await publicClient.waitForTransactionReceipt({ hash: transferTxHash as any });
+    if (transferReceipt.status !== 'success') throw new Error('The USDC transfer did not confirm.');
+    await saveProgress('usdc_transferred', splitAddress, transferTxHash);
+  }
 
+  let distributeTxHash = (args.intent as any).distributeTxHash as string | undefined;
+  if (!distributeTxHash) {
+    const distribution = await splits.splitV2.distribute({
+      splitAddress, tokenAddress: BASE_USDC, distributorAddress: account, chainId: BASE_CHAIN_ID,
+    });
+    distributeTxHash = distribution.event.transactionHash;
+    if (!distributeTxHash) throw new Error('0xSplits did not confirm the distribution transaction.');
+    const distributionReceipt = await publicClient.waitForTransactionReceipt({ hash: distributeTxHash as any });
+    if (distributionReceipt.status !== 'success') throw new Error('USDC reached the split, but distribution did not confirm. Do not pay again; retry from the same booking.');
+    await saveProgress('distributed', splitAddress, distributeTxHash);
+  }
   const response = await fetch('/api/base-splits/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + args.idToken },
