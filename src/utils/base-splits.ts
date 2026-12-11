@@ -71,8 +71,9 @@ export async function payBookingWithBaseUsdc(args: {
     createTxHash = created.event.transactionHash;
     if (!splitAddress || !createTxHash) throw new Error('0xSplits did not confirm the new payment split.');
     persistLocal({ splitAddress, createTxHash });
-    await saveProgress('split_created', splitAddress, createTxHash);
   }
+  persistLocal({ splitAddress: String(splitAddress), createTxHash: String(createTxHash) });
+  await saveProgress('split_created', splitAddress!, createTxHash!);
 
   let transferTxHash = ((args.intent as any).transferTxHash || localProgress.transferTxHash) as string | undefined;
   if (!transferTxHash) {
@@ -82,9 +83,10 @@ export async function payBookingWithBaseUsdc(args: {
     });
     const transferReceipt = await publicClient.waitForTransactionReceipt({ hash: transferTxHash as any });
     if (transferReceipt.status !== 'success') throw new Error('The USDC transfer did not confirm.');
-    persistLocal({ splitAddress, createTxHash, transferTxHash });
-    await saveProgress('usdc_transferred', splitAddress, transferTxHash);
+    persistLocal({ splitAddress: String(splitAddress), createTxHash: String(createTxHash), transferTxHash });
   }
+  persistLocal({ splitAddress: String(splitAddress), createTxHash: String(createTxHash), transferTxHash: String(transferTxHash) });
+  await saveProgress('usdc_transferred', splitAddress!, transferTxHash!);
 
   let distributeTxHash = ((args.intent as any).distributeTxHash || localProgress.distributeTxHash) as string | undefined;
   if (!distributeTxHash) {
@@ -95,9 +97,10 @@ export async function payBookingWithBaseUsdc(args: {
     if (!distributeTxHash) throw new Error('0xSplits did not confirm the distribution transaction.');
     const distributionReceipt = await publicClient.waitForTransactionReceipt({ hash: distributeTxHash as any });
     if (distributionReceipt.status !== 'success') throw new Error('USDC reached the split, but distribution did not confirm. Do not pay again; retry from the same booking.');
-    persistLocal({ splitAddress, createTxHash, transferTxHash, distributeTxHash });
-    await saveProgress('distributed', splitAddress, distributeTxHash);
+    persistLocal({ splitAddress: String(splitAddress), createTxHash: String(createTxHash), transferTxHash: String(transferTxHash), distributeTxHash });
   }
+  persistLocal({ splitAddress: String(splitAddress), createTxHash: String(createTxHash), transferTxHash: String(transferTxHash), distributeTxHash: String(distributeTxHash) });
+  await saveProgress('distributed', splitAddress!, distributeTxHash!);
   const response = await fetch('/api/base-splits/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + args.idToken },
