@@ -6,14 +6,15 @@ export default async function handler(req:any,res:any) {
     const {user,providerRef,providerData}=await verifySellerRequest(req);
     let accountId=String(providerData.stripeAccountId??'');
     if(!accountId) {
-      const country=String(providerData.countryCode??providerData.country??'').trim().toUpperCase();
+      const requestedCountry=typeof req.body?.countryCode==='string'?req.body.countryCode:'';
+      const country=String(requestedCountry||providerData.countryCode||providerData.country||'').trim().toUpperCase();
       if(!/^[A-Z]{2}$/.test(country)) return res.status(400).json({error:'Add your seller country before connecting Stripe.'});
       const email=String(user.email??'');
       if(!email) return res.status(400).json({error:'A verified email is required.'});
       const account=await createConnectedAccount({email,country,userId:user.uid});
       accountId=String(account.id??'');
       if(!/^acct_[A-Za-z0-9]+$/.test(accountId)) throw new Error('Stripe did not return a connected account ID.');
-      await providerRef.set({stripeAccountId:accountId,stripeOnboardingStatus:'pending',updatedAt:new Date()},{merge:true});
+      await providerRef.set({stripeAccountId:accountId,stripeCountryCode:country,stripeOnboardingStatus:'pending',updatedAt:new Date()},{merge:true});
     }
     const base=(process.env.APP_URL?.trim()||'https://skilvra.vercel.app').replace(/\/$/,'');
     const link=await createAccountLink(accountId,`${base}/?stripe=refresh`,`${base}/?stripe=return`);
