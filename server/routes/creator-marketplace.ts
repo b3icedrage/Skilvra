@@ -22,7 +22,7 @@ function publicAppUrl(): string {
 const publicProduct = (id: string, data: DocumentData) => ({
   id, title: data.title, description: data.description, category: data.category,
   priceCents: data.priceCents, currency: 'USD', creatorName: data.creatorName,
-  creatorId: data.creatorId, promoterRatePercent: data.promoterRatePercent ?? 15,
+  promoterRatePercent: data.promoterRatePercent ?? 15,
   createdAt: data.createdAt?.toDate?.()?.toISOString?.() ?? null,
   salesCount: Number(data.salesCount ?? 0),
 });
@@ -116,7 +116,6 @@ export default async function handler(req: any, res: any) {
         title, description, category, priceCents, currency: 'USD', creatorId: user.uid,
         creatorName, promoterRatePercent, deliveryInstructions, status: 'active',
         salesCount: 0, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
-        creatorEmail: user.email ?? null,
       });
       return res.status(201).json({ product: publicProduct(ref.id, (await ref.get()).data()!), message: 'Product published. Delivery instructions are only returned after payment confirmation.' });
     }
