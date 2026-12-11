@@ -68,6 +68,11 @@ export default async function handler(req: any, res: any) {
       feeRatePercent: pricing.feeRatePercent,
       sellerPercent: 100 - pricing.feeRatePercent,
       platformPercent: pricing.feeRatePercent,
+      buyerAddress: String(existing.data()?.buyerAddress ?? ''),
+      splitAddress: String(existing.data()?.splitAddress ?? ''),
+      createTxHash: String(existing.data()?.createTxHash ?? ''),
+      transferTxHash: String(existing.data()?.transferTxHash ?? ''),
+      distributeTxHash: String(existing.data()?.distributeTxHash ?? ''),
     });
   } catch (error) {
     if (error instanceof FirebaseRequestAuthError) return res.status(error.statusCode).json({ error: error.message });
