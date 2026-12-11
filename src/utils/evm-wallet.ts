@@ -151,7 +151,7 @@ export function prepareWalletConnectWallet(projectId: string): Promise<void> {
   if (!projectId || reownAppKitInstance) return Promise.resolve();
   if (!reownAppKitPromise) {
     reownAppKitPromise = (async () => {
-      const [{ createAppKit }, { EthersAdapter }, { BitcoinAdapter }, { bsc, bitcoin }] = await Promise.all([
+      const [{ createAppKit }, { EthersAdapter }, { BitcoinAdapter }, { base, bsc, bitcoin }] = await Promise.all([
         import('@reown/appkit'),
         import('@reown/appkit-adapter-ethers'),
         import('@reown/appkit-adapter-bitcoin'),
@@ -159,8 +159,8 @@ export function prepareWalletConnectWallet(projectId: string): Promise<void> {
       ]);
       reownAppKitInstance = createAppKit({
         adapters: [new EthersAdapter(), new BitcoinAdapter({ projectId })],
-        networks: [bsc, bitcoin] as any,
-        defaultNetwork: bsc as any,
+        networks: [base, bsc, bitcoin] as any,
+        defaultNetwork: base as any,
         projectId,
         metadata: {
           name: 'Skilvra',
