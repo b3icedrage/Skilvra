@@ -56,7 +56,7 @@ export default function App(){
   useEffect(()=>{
     const params=new URLSearchParams(window.location.search);
     const ref=params.get('ref'), productId=params.get('product'), orderId=params.get('order_id');
-    if(ref){localStorage.setItem('skilvra_referral',ref);localStorage.setItem('skilvra_referral_product',productId||'');}
+    if(ref){localStorage.setItem('skilvra_referral',ref);localStorage.setItem('skilvra_referral_product',productId||'');localStorage.setItem('skilvra_referral_expires',String(Date.now()+30*24*60*60*1000));}
     if(ref&&!sessionStorage.getItem('skilvra_ref_'+ref)){
       api(null,'POST',{action:'track-click',code:ref}).then(()=>sessionStorage.setItem('skilvra_ref_'+ref,'1')).catch(()=>{});
     }
@@ -100,7 +100,8 @@ export default function App(){
       const queryRef=new URLSearchParams(window.location.search).get('ref')||'';
       const savedRef=localStorage.getItem('skilvra_referral')||'';
       const savedProduct=localStorage.getItem('skilvra_referral_product')||'';
-      const ref=queryRef||(savedProduct===product.id?savedRef:'');
+      const savedExpiry=Number(localStorage.getItem('skilvra_referral_expires')||0);
+      const ref=queryRef||(savedProduct===product.id&&savedExpiry>Date.now()?savedRef:'');
       const d=await api(user,'POST',{action:'checkout',productId:product.id,referralCode:ref,payCurrency});
       window.location.assign(d.checkoutUrl);
     }catch(e){setError(e instanceof Error?e.message:'Could not start checkout.')}finally{setBusy(false)}
