@@ -1,6 +1,6 @@
 import { adminDb, verifyFirebaseRequest, FirebaseRequestAuthError } from '../firebase-admin.js';
 import type { DocumentData, DocumentReference } from 'firebase-admin/firestore';
-import { appendCheckHistory, checkWebsite, deleteMonitoredSite, maybeSendSslExpiryAlert, normalizeTarget, scanInternalLinks, sendMonitorEmail, createHealthReport } from '../monitoring.js';
+import { appendCheckHistory, assertPublicHost, checkWebsite, deleteMonitoredSite, maybeSendSslExpiryAlert, normalizeTarget, scanInternalLinks, sendMonitorEmail, createHealthReport } from '../monitoring.js';
 
 function publicSite(id: string, data: DocumentData) {
   return {
@@ -34,7 +34,8 @@ async function notifyTransition(settings: DocumentData | undefined, site: Docume
 
 async function saveCheck(ref: DocumentReference, previous: DocumentData, result: Awaited<ReturnType<typeof checkWebsite>>, settings?: DocumentData) {
   const failures = result.status === 'down' ? Number(previous.consecutiveFailures ?? 0) + 1 : 0;
-  const updated: DocumentData = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
+  const checkedAt = new Date().toISOString();
+  const updated: DocumentData = { ...result, consecutiveFailures: failures, lastManualCheckAt: checkedAt, updatedAt: checkedAt };
   const sslAlertAt = await maybeSendSslExpiryAlert(settings, previous, result);
   if (sslAlertAt) updated.lastSslAlertAt = sslAlertAt;
   await ref.update(updated);
@@ -111,11 +112,15 @@ export default async function handler(req: any, res: any) {
         if (!snap.exists) return res.status(404).json({ error: 'Website not found.' });
         const previous = snap.data()!;
         if (body.action === 'scan-links') {
+          const lastScan = previous.linkScanAt ? Date.parse(String(previous.linkScanAt)) : 0;
+          if (Number.isFinite(lastScan) && Date.now() - lastScan < 60000) return res.status(429).json({ error: 'Please wait one minute before scanning this website again.' });
           const result = await scanInternalLinks(normalizeTarget(previous.url));
           const update = { brokenLinks: result.broken.length, linksScanned: result.scanned, brokenLinkDetails: result.broken.slice(0, 25), linkScanAt: new Date().toISOString() };
           await ref.update(update);
           return res.status(200).json({ site: publicSite(ref.id, { ...previous, ...update }), scan: result });
         }
+        const lastManualCheck = previous.lastManualCheckAt ? Date.parse(String(previous.lastManualCheckAt)) : 0;
+        if (Number.isFinite(lastManualCheck) && Date.now() - lastManualCheck < 10000) return res.status(429).json({ error: 'Please wait a few seconds before checking this website again.' });
         const [result, settingsSnap] = await Promise.all([
           checkWebsite(normalizeTarget(previous.url)),
           settingsRef.get(),
@@ -127,6 +132,10 @@ export default async function handler(req: any, res: any) {
       let target: URL;
       try { target = normalizeTarget(body.url); }
       catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid website address.' }); }
+      try { await assertPublicHost(target.hostname); }
+      catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Website address is not publicly reachable.' }); }
+      const currentSites = await sitesRef.limit(100).get();
+      if (currentSites.size >= 100) return res.status(400).json({ error: 'Your workspace has reached the 100-website limit.' });
       const existing = await sitesRef.where('url', '==', target.origin).limit(1).get();
       if (!existing.empty) return res.status(409).json({ error: 'That website is already in your workspace.' });
       const now = new Date().toISOString();
