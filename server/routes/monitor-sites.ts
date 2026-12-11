@@ -1,6 +1,6 @@
 import { adminDb, verifyFirebaseRequest, FirebaseRequestAuthError } from '../firebase-admin.js';
 import type { DocumentData, DocumentReference } from 'firebase-admin/firestore';
-import { checkWebsite, normalizeTarget, scanInternalLinks, sendMonitorEmail, createHealthReport } from '../monitoring.js';
+import { appendCheckHistory, checkWebsite, deleteMonitoredSite, normalizeTarget, scanInternalLinks, sendMonitorEmail, createHealthReport } from '../monitoring.js';
 
 function publicSite(id: string, data: DocumentData) {
   return {
@@ -36,7 +36,7 @@ async function saveCheck(ref: DocumentReference, previous: DocumentData, result:
   const failures = result.status === 'down' ? Number(previous.consecutiveFailures ?? 0) + 1 : 0;
   const updated = { ...result, consecutiveFailures: failures, updatedAt: new Date().toISOString() };
   await ref.update(updated);
-  await ref.collection('history').add({ ...result, recordedAt: result.checkedAt });
+  await appendCheckHistory(ref, result);
   await notifyTransition(settings, { ...previous, ...updated }, String(previous.status ?? 'pending'), result.status);
   return { ...previous, ...updated };
 }
@@ -143,7 +143,7 @@ export default async function handler(req: any, res: any) {
       const ref = sitesRef.doc(siteId);
       const snap = await ref.get();
       if (!snap.exists) return res.status(404).json({ error: 'Website not found.' });
-      await ref.delete();
+      await deleteMonitoredSite(ref);
       return res.status(200).json({ deleted: true, siteId });
     }
 
