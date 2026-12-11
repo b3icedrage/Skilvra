@@ -24,13 +24,13 @@ export interface WalletInfo {
   provider: Eip1193Provider;
 }
 
-const BSC_CHAIN_ID = '0x38';
-const BSC_CHAIN = {
-  chainId: BSC_CHAIN_ID,
-  chainName: 'BNB Smart Chain',
-  nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
-  rpcUrls: ['https://bsc-dataseed.bnbchain.org'],
-  blockExplorerUrls: ['https://bscscan.com'],
+const BASE_CHAIN_ID = '0x2105';
+const BASE_CHAIN = {
+  chainId: BASE_CHAIN_ID,
+  chainName: 'Base',
+  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: ['https://mainnet.base.org'],
+  blockExplorerUrls: ['https://basescan.org'],
 };
 
 export async function discoverEvmWallets(timeoutMs = 350): Promise<WalletInfo[]> {
@@ -100,23 +100,23 @@ export async function connectEvmWallet(provider: Eip1193Provider): Promise<{ add
   }
 
   let chainId = await readChainId(provider);
-  if (chainId !== BSC_CHAIN_ID) {
+  if (chainId !== BASE_CHAIN_ID) {
     try {
-      await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: BSC_CHAIN_ID }] });
+      await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: BASE_CHAIN_ID }] });
     } catch (error) {
       const code = (error as { code?: number })?.code;
       if (code === 4902) {
         try {
-          await provider.request({ method: 'wallet_addEthereumChain', params: [BSC_CHAIN] });
+          await provider.request({ method: 'wallet_addEthereumChain', params: [BASE_CHAIN] });
         } catch (addError) {
           const addCode = (addError as { code?: number })?.code;
-          if (addCode === 4001) throw new Error('Please approve adding BNB Smart Chain in your wallet to continue.');
-          throw new Error('Your wallet could not add BNB Smart Chain automatically. Please select BNB Smart Chain in the wallet and reconnect.');
+          if (addCode === 4001) throw new Error('Please approve adding Base in your wallet to continue.');
+          throw new Error('Your wallet could not add Base automatically. Please select Base in the wallet and reconnect.');
         }
       } else if (code === 4001) {
-        throw new Error('Please approve the BNB Smart Chain network switch in your wallet to continue.');
+        throw new Error('Please approve the Base network switch in your wallet to continue.');
       } else {
-        throw new Error('Your wallet does not support automatic network switching. Select BNB Smart Chain in the wallet, then reconnect.');
+        throw new Error('Your wallet does not support automatic network switching. Select Base in the wallet, then reconnect.');
       }
     }
 
@@ -124,15 +124,15 @@ export async function connectEvmWallet(provider: Eip1193Provider): Promise<{ add
     // has propagated to the WalletConnect provider. Briefly wait for it.
     for (let attempt = 0; attempt < 8; attempt += 1) {
       chainId = await readChainId(provider);
-      if (chainId === BSC_CHAIN_ID) break;
+      if (chainId === BASE_CHAIN_ID) break;
       await delay(250);
     }
   }
 
-  if (chainId !== BSC_CHAIN_ID) {
-    throw new Error('BNB Smart Chain switch was requested, but the wallet has not confirmed it yet. Approve the network change in your wallet and tap Connect again.');
+  if (chainId !== BASE_CHAIN_ID) {
+    throw new Error('Base switch was requested, but the wallet has not confirmed it yet. Approve the network change in your wallet and tap Connect again.');
   }
-  return { address, chainId: BSC_CHAIN_ID };
+  return { address, chainId: BASE_CHAIN_ID };
 }
 
 export function shortenWalletAddress(address: string): string {
