@@ -8,7 +8,7 @@ const addressPattern = /^0x[a-fA-F0-9]{40}$/;
 const hashPattern = /^0x[a-fA-F0-9]{64}$/;
 const publicClient = createPublicClient({ chain: base, transport: http('https://mainnet.base.org') });
 
-function transfers(receipt: any) {
+function transfers(receipt: any): Array<{ from: string; to: string; value: bigint }> {
   return receipt.logs.flatMap((log: any) => {
     if (String(log.address).toLowerCase() !== BASE_USDC.toLowerCase()) return [];
     try {
@@ -53,12 +53,12 @@ export default async function handler(req: any, res: any) {
 
     const paymentAmount = BigInt(String(intent.amountUsdc));
     const paymentTransfers = transfers(transferReceipt);
-    if (!paymentTransfers.some(t => t.from === buyer && t.to === split && t.value === paymentAmount)) return res.status(409).json({ error: 'The USDC transfer does not match the buyer, split address, and booking amount.' });
+    if (!paymentTransfers.some((t: { from: string; to: string; value: bigint }) => t.from === buyer && t.to === split && t.value === paymentAmount)) return res.status(409).json({ error: 'The USDC transfer does not match the buyer, split address, and booking amount.' });
 
     const sellerAmount = BigInt(intent.sellerNetCents) * 10_000n;
     const platformAmount = BigInt(intent.platformFeeCents) * 10_000n;
     const distributionTransfers = transfers(distributeReceipt);
-    const sellerPaid = distributionTransfers.some(t => t.from === split && t.to === String(intent.sellerAddress).toLowerCase() && t.value === sellerAmount);
+    const sellerPaid = distributionTransfers.some((t: { from: string; to: string; value: bigint }) => t.from === split && t.to === String(intent.sellerAddress).toLowerCase() && t.value === sellerAmount);
     const platformPaid = platformAmount === 0n || distributionTransfers.some(t => t.from === split && t.to === String(intent.platformAddress).toLowerCase() && t.value === platformAmount);
     if (!sellerPaid || !platformPaid) return res.status(409).json({ error: 'The distribution transaction did not pay both configured recipients the expected USDC amounts.' });
 
