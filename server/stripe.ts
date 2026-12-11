@@ -74,3 +74,12 @@ export async function createDestinationCheckout(input: {
   if (!session.id || !session.url) throw new Error('Stripe did not return a hosted checkout session.');
   return { id: String(session.id), url: String(session.url), ...split };
 }
+
+export async function retrieveConnectedAccount(accountId: string) {
+  const response = await fetch(`${API_BASE}/accounts/${encodeURIComponent(accountId)}`, {
+    headers: { Authorization: `Bearer ${secretKey()}` }, signal: AbortSignal.timeout(12000),
+  });
+  const body = await response.json().catch(() => ({})) as Record<string, any>;
+  if (!response.ok) throw new Error(String(body.error?.message ?? 'Unable to verify Stripe connected account.'));
+  return { chargesEnabled: body.charges_enabled === true, payoutsEnabled: body.payouts_enabled === true, detailsSubmitted: body.details_submitted === true };
+}
