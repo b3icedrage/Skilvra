@@ -10,6 +10,7 @@ const routes: Record<string, RouteLoader> = {
   'nowpayments/payout/retry': () => import('../server/nowpayments-routes/payout-retry.js'),
   'nowpayments/payout/queue': () => import('../server/nowpayments-routes/payout-queue.js'),
   'nowpayments/operator': () => import('../server/nowpayments-routes/operator.js'),
+  'telegram/payout-bot': () => import('../server/nowpayments-routes/telegram-bot.js'),
   'nowpayments/seller/wallet': () => import('../server/nowpayments-routes/seller-wallet.js'),
   'cron/nowpayments-payouts': () => import('../server/nowpayments-routes/payout-worker.js'),
   'bookings/confirm-deliverable-access': () => import('../server/routes/confirm-deliverable-access.js'),
