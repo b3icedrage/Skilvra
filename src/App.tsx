@@ -37,6 +37,7 @@ export default function App() {
   const [fileSummary, setFileSummary] = useState('');
   const [fileProfile, setFileProfile] = useState<DatasetProfile | null>(null);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [firebaseAdminConfigured, setFirebaseAdminConfigured] = useState<boolean | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
@@ -53,7 +54,14 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/health').then(r => r.json()).then(d => { if (alive) setAiConfigured(Boolean(d.aiConfigured)); }).catch(() => { if (alive) setAiConfigured(false); });
+    fetch('/api/health').then(async response => {
+      if (!response.ok) throw new Error('Health check failed');
+      return response.json();
+    }).then(d => {
+      if (!alive) return;
+      setAiConfigured(Boolean(d.aiConfigured));
+      setFirebaseAdminConfigured(typeof d.firebaseAdminConfigured === 'boolean' ? d.firebaseAdminConfigured : true);
+    }).catch(() => { if (alive) { setAiConfigured(false); setFirebaseAdminConfigured(false); } });
     if (!isFirebaseConfigured) {
       setUser(null);
       return () => { alive = false; };
@@ -96,7 +104,7 @@ export default function App() {
     try {
       const fileContext = active === 'data' && fileText ? 'Dataset profile and source excerpt:\n' + fileSummary + '\n\nSource content:\n' + fileText.slice(0, 18000) : '';
       const token = await user.getIdToken();
-      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next, studio: active, context: fileContext }) });
+      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next.slice(-20), studio: active, context: fileContext }) });
       const responseText = await r.text();
       let d: { error?: string; text?: string; usage?: { used: number; limit: number; plan: string } };
       try {
@@ -270,7 +278,7 @@ export default function App() {
           <button className="md:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Menu /></button>
           <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-violet-300">One intelligent workspace</p><h1 className="text-base font-bold">{current.title}</h1></div>
         </div>
-        <div className="flex items-center gap-2">{user ? <span className="hidden max-w-[130px] truncate text-xs text-slate-400 sm:inline">{user.displayName || user.email}</span> : <button onClick={() => setAuthOpen(true)} className="rounded-full border border-violet-300/20 px-3 py-1.5 text-[11px] text-violet-200">Sign in</button>}<span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking AI…' : aiConfigured ? '● AI configured' : '● AI setup needed'}</span></div>
+        <div className="flex items-center gap-2">{user ? <span className="hidden max-w-[130px] truncate text-xs text-slate-400 sm:inline">{user.displayName || user.email}</span> : <button onClick={() => setAuthOpen(true)} className="rounded-full border border-violet-300/20 px-3 py-1.5 text-[11px] text-violet-200">Sign in</button>}<span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking services…' : !isFirebaseConfigured ? '● Account setup needed' : !aiConfigured ? '● AI setup needed' : firebaseAdminConfigured === false ? '● Server setup needed' : '● Ready to test'}</span></div>
       </header>
       <div className="sticky top-[72px] z-10 border-b border-white/[.06] bg-[#0d0a1a]/90 px-3 py-2 backdrop-blur-xl sm:px-7">
         <nav aria-label="AI studios" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto rounded-2xl border border-white/[.07] bg-white/[.025] p-1 no-scrollbar">
@@ -327,6 +335,7 @@ export default function App() {
           {busy && <p className="text-sm text-slate-400">Skilvra is thinking…</p>}
         </section>}
 
+        {!isFirebaseConfigured && <div role="status" className="mx-auto mt-5 max-w-3xl rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-100">Preview mode: the interface is available, but sign-in and saved conversations need the Firebase web configuration. AI requests also need the server-side Firebase service account and NVIDIA API key.</div>}
         {notice && <div role="status" className="mx-auto mt-5 max-w-3xl rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs text-amber-200">{notice}</div>}
 
         {active === 'data' && <div className="mx-auto mt-7 max-w-3xl rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-4"><div className="flex items-center gap-3"><FileSpreadsheet className="text-emerald-300" /><div className="flex-1"><p className="text-sm font-semibold">Add a data file</p><p className="text-xs text-slate-500">CSV, JSON, TXT or Markdown · 1 MB max</p></div><button onClick={() => fileRef.current?.click()} className="rounded-lg border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-bold text-emerald-200">Choose file</button><input ref={fileRef} type="file" accept=".csv,.json,.txt,.md,text/*" className="hidden" onChange={e => void pickFile(e.target.files?.[0])} /></div>{fileName && <><p className="mt-3 text-xs text-emerald-300">Attached: {fileName}</p><pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-emerald-300/10 bg-black/20 p-3 text-[11px] leading-5 text-slate-300">{fileSummary}</pre>{fileProfile?.numeric.map(metric => { const maxAbs = Math.max(1, ...metric.samples.map(value => Math.abs(value))); return <div key={metric.column} className="mt-3 rounded-xl border border-emerald-300/10 bg-black/20 p-3"><div className="mb-2 flex items-center justify-between gap-2"><p className="truncate text-xs font-semibold text-emerald-100">{metric.column}</p><p className="shrink-0 text-[10px] text-slate-500">min {metric.min} · max {metric.max}</p></div><div className="flex h-20 items-end gap-1">{metric.samples.map((value, index) => <div key={index} title={String(value)} className="min-w-0 flex-1 rounded-t bg-gradient-to-t from-emerald-600/70 to-emerald-300/80" style={{ height: Math.max(5, Math.abs(value) / maxAbs * 100) + '%' }} />)}</div><p className="mt-2 text-[10px] text-slate-500">First {metric.samples.length} numeric values · average {metric.average.toFixed(2)}</p></div>; })}</>}</div>}
