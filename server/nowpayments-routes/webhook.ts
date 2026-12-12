@@ -13,7 +13,7 @@ export default async function handler(req:any,res:any) {
    const verified=payload;
    const bookingId=String(verified.order_id??'');
    if(!/^bk_[A-Za-z0-9_-]+$/.test(bookingId)) return res.status(200).json({received:true,ignored:true});
-   const db=adminDb(),bookingRef=db.collection('bookings').doc(bookingId),eventRef=db.collection('nowPaymentsEvents').doc(paymentId);
+   const db=adminDb(),bookingRef=db.collection('bookings').doc(bookingId),eventRef=db.collection('nowPaymentsEvents').doc(paymentId),creatorPayoutRef=db.collection('creatorPayouts').doc(bookingId),platformEarningRef=db.collection('platformEarnings').doc(bookingId);
    const bookingSnap=await bookingRef.get();
    if(!bookingSnap.exists) return res.status(200).json({received:true,ignored:true});
    const booking=bookingSnap.data()!;
