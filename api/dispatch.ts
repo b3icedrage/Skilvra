@@ -1,82 +1,115 @@
 import type { IncomingMessage } from 'node:http';
 
-type Handler = (req: any, res: any) => any;
-type RouteLoader = () => Promise<{ default: Handler }>;
-
-const routes: Record<string, RouteLoader> = {
-  'nowpayments/booking-checkout': () => import('../server/nowpayments-routes/booking-checkout.js'),
-  'nowpayments/currencies': () => import('../server/nowpayments-routes/currencies.js'),
-  'nowpayments/webhook': () => import('../server/nowpayments-routes/webhook.js'),
-  'nowpayments/payout/retry': () => import('../server/nowpayments-routes/payout-retry.js'),
-  'nowpayments/seller/wallet': () => import('../server/nowpayments-routes/seller-wallet.js'),
-  'crypto/wallet-link': () => import('../server/routes/crypto-wallet-link.js'),
-  'cron/nowpayments-payouts': () => import('../server/nowpayments-routes/payout-worker.js'),
-  'bookings/confirm-deliverable-access': () => import('../server/routes/confirm-deliverable-access.js'),
-  'bookings/download-deliverable': () => import('../server/routes/download-deliverable.js'),
-  'bookings/prepare-upload': () => import('../server/routes/prepare-upload.js'),
-  'bookings/register-deliverable': () => import('../server/routes/register-deliverable.js'),
-  'cron/expire-deliverables': () => import('../server/routes/expire-deliverables.js'),
-  'cron/weekly-seller-withdrawals': () => import('../server/routes/weekly-seller-withdrawals.js'),
-  'service-page': () => import('../server/routes/service-page.js'),
-  'sitemap': () => import('../server/routes/sitemap.js'),
-  'whop/config': () => import('../server/routes/whop-config.js'),
-  'whop/checkout': () => import('../server/whop-routes/checkout.js'),
-  'whop/subscriptions/checkout': () => import('../server/whop-routes/subscriptions/checkout.js'),
-  'whop/subscriptions/starter': () => import('../server/whop-routes/subscriptions/starter.js'),
-  'whop/subscriptions/sync-provider': () => import('../server/whop-routes/subscriptions/sync-provider.js'),
-  'whop/verify': () => import('../server/whop-routes/verify.js'),
-  'whop/webhook': () => import('../server/whop-routes/webhook.js'),
+type ChatMessage = { role: 'user' | 'assistant'; content: string };
+type ApiRequest = IncomingMessage & {
+  body?: unknown;
+  query?: Record<string, string | string[] | undefined>;
+  socket: IncomingMessage['socket'];
+};
+type ApiResponse = {
+  status(code: number): ApiResponse;
+  json(value: unknown): void;
 };
 
-async function parseJsonBody(req: IncomingMessage & { body?: unknown }): Promise<void> {
-  if (req.body !== undefined) return;
+const windows = new Map<string, { startedAt: number; count: number }>();
+
+function allowed(key: string): boolean {
+  const now = Date.now();
+  const current = windows.get(key);
+  if (!current || now - current.startedAt >= 60_000) {
+    windows.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (current.count >= 20) return false;
+  current.count += 1;
+  return true;
+}
+
+async function readBody(req: ApiRequest): Promise<Record<string, unknown>> {
+  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   const raw = Buffer.concat(chunks).toString('utf8');
-  if (!raw) { req.body = {}; return; }
-  try { req.body = JSON.parse(raw); }
-  catch { throw new Error('Invalid JSON request body.'); }
+  return raw ? JSON.parse(raw) as Record<string, unknown> : {};
 }
 
-// One Vercel function handles every API endpoint so the project stays within
-// the Hobby plan's 12-function deployment limit. Webhooks retain raw bodies.
 export const config = { api: { bodyParser: false } };
 
-export default async function handler(req: any, res: any) {
-  const pathname = typeof req.url === 'string' ? req.url.split('?')[0] : '';
-  const routedPath = req.query?.path;
-  const path = typeof routedPath === 'string'
-    ? routedPath
-    : Array.isArray(routedPath) ? routedPath.join('/') 
-    : pathname.startsWith('/api/') ? pathname.slice('/api/'.length) : '';
-  const parts = path.split('/').filter(Boolean).map((part: string) => decodeURIComponent(part));
-  let key = parts.join('/');
-
-  if (parts[0] === 'whop' && parts.length === 4 &&
-      parts[1] === 'subscriptions' && parts[3] === 'action') {
-    req.query = { ...req.query, membershipId: parts[2] };
-    key = 'whop/subscriptions/action';
+export default async function handler(req: ApiRequest, res: ApiResponse) {
+  const rawPath = req.query?.path;
+  const path = Array.isArray(rawPath) ? rawPath.join('/') : rawPath || '';
+  if (path === 'health') {
+    return res.status(200).json({
+      ok: true,
+      product: 'Skilvra AI',
+      aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    });
   }
 
-  if (key === 'whop/subscriptions/action') {
-    if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      return res.status(405).json({ error: 'Method not allowed' });
+  if (path !== 'ai/chat') return res.status(404).json({ error: 'API route not found.' });
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    return res.status(503).json({
+      error: 'AI is not connected yet. Add GEMINI_API_KEY to the Vercel server environment.',
+    });
+  }
+
+  const clientKey = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  if (!allowed(clientKey)) {
+    return res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' });
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = await readBody(req);
+  } catch {
+    return res.status(400).json({ error: 'Invalid JSON request body.' });
+  }
+
+  const messages = Array.isArray(body.messages) ? body.messages.slice(-20) as ChatMessage[] : [];
+  if (!messages.length || messages.some(message =>
+    !message ||
+    !['user', 'assistant'].includes(message.role) ||
+    typeof message.content !== 'string' ||
+    message.content.length > 18_000
+  )) {
+    return res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
+  }
+
+  try {
+    const upstream = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: String(body.system || 'You are Skilvra AI.').slice(0, 22_000) }],
+          },
+          contents: messages.map(message => ({
+            role: message.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: message.content }],
+          })),
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1800 },
+        }),
+      }
+    );
+
+    const result = await upstream.json() as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      error?: { message?: string };
+    };
+    if (!upstream.ok) {
+      return res.status(502).json({ error: result.error?.message || 'The AI provider could not complete the request.' });
     }
-    try { await parseJsonBody(req); }
-    catch { return res.status(400).json({ error: 'Invalid JSON request body.' }); }
-    const route = await import('../server/whop-routes/subscriptions/[membershipId]/action.js');
-    return route.default(req, res);
+    const answer = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
+    if (!answer) return res.status(502).json({ error: 'The AI provider returned an empty response.' });
+    return res.status(200).json({ text: answer });
+  } catch (error) {
+    return res.status(502).json({
+      error: error instanceof Error ? error.message : 'The AI request failed.',
+    });
   }
-
-  const loader = routes[key];
-  if (!loader) return res.status(404).json({ error: 'API route not found.' });
-
-  if (key !== 'whop/webhook' && key !== 'nowpayments/webhook') {
-    try { await parseJsonBody(req); }
-    catch { return res.status(400).json({ error: 'Invalid JSON request body.' }); }
-  }
-
-  const route = await loader();
-  return route.default(req, res);
 }
