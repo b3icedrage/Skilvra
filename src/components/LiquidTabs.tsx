@@ -3,21 +3,21 @@
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 
-export type LiquidTabItem = {
-  id: string;
+export type LiquidTabItem<T extends string = string> = {
+  id: T;
   label: string;
   icon?: ReactNode;
 };
 
-export function LiquidTabs({
+export function LiquidTabs<T extends string>({
   tabs,
   value,
   onChange,
   ariaLabel = "Skilvra studio navigation",
 }: {
-  tabs: LiquidTabItem[];
-  value: string;
-  onChange: (id: string) => void;
+  tabs: LiquidTabItem<T>[];
+  value: T;
+  onChange: (id: T) => void;
   ariaLabel?: string;
 }) {
   return (
