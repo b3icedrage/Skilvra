@@ -86,17 +86,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
   }
 
-  const reservation = await db.runTransaction(async tx => {
-    const snap = await tx.get(usageRef);
-    const count = Number(snap.data()?.count || 0);
-    if (count >= limit) return { allowed: false, count };
-    tx.set(usageRef, { uid, month, count: count + 1, updatedAt: new Date() }, { merge: true });
-    return { allowed: true, count: count + 1 };
-  });
-  if (!reservation.allowed) {
-    return res.status(429).json({ error: `You've reached your ${activePlan} plan's monthly AI limit. Upgrade your plan or try again next month.`, usage: { used: reservation.count, limit, plan: activePlan } });
-  }
-
   const clientKey = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
   if (!allowed(clientKey)) {
     return res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' });
@@ -117,6 +106,25 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     message.content.length > 18_000
   )) {
     return res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
+  }
+
+  const reservation = await db.runTransaction(async tx => {
+    const snap = await tx.get(usageRef);
+    const count = Number(snap.data()?.count || 0);
+    if (count >= limit) return { allowed: false, count };
+    tx.set(usageRef, { uid, month, count: count + 1, updatedAt: new Date() }, { merge: true });
+    return { allowed: true, count: count + 1 };
+  });
+  if (!reservation.allowed) {
+    return res.status(429).json({ error: `You've reached your ${activePlan} plan's monthly AI limit. Upgrade your plan or try again next month.`, usage: { used: reservation.count, limit, plan: activePlan } });
+  }
+
+  async function releaseUsage() {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(usageRef);
+      const count = Number(snap.data()?.count || 0);
+      if (count > 0) tx.set(usageRef, { count: count - 1, updatedAt: new Date() }, { merge: true });
+    });
   }
 
   const model = process.env.NVIDIA_NIM_MODEL?.trim() || 'nvidia/nemotron-3.5-bolt-e4b';
@@ -167,16 +175,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
             : upstream.status >= 500
               ? 'NVIDIA is temporarily unable to serve this model. Please try again shortly.'
               : providerMessage;
+      await releaseUsage();
       return res.status(upstream.status === 429 ? 429 : 502).json({ error: friendlyMessage });
     }
 
     const answer = result.choices?.[0]?.message?.content?.trim();
-    if (!answer) return res.status(502).json({ error: 'NVIDIA returned an empty response.' });
+    if (!answer) { await releaseUsage(); return res.status(502).json({ error: 'NVIDIA returned an empty response.' }); }
     return res.status(200).json({ text: answer, provider: 'NVIDIA NIM', model, usage: { used: reservation.count, limit, plan: activePlan } });
   } catch (error) {
     const message = error instanceof Error && error.name === 'TimeoutError'
       ? 'The NVIDIA AI request timed out. Please try again.'
       : 'The NVIDIA AI request failed. Please try again.';
+    await releaseUsage();
     return res.status(502).json({ error: message });
   }
 }
