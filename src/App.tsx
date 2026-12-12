@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, googleProvider, updateProfile, signOut, onAuthStateChanged, collection, query, where, getDocs, doc, setDoc, serverTimestamp, type User } from './firebase';
 import { ArrowUp, BarChart3, BriefcaseBusiness, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, Settings2, Sparkles, Workflow, X, Zap } from 'lucide-react';
 import { formatDatasetProfile, profileDataset, type DatasetProfile } from './lib/data-insights';
+import { LiquidTabs } from './components/LiquidTabs';
 
 type Tool = 'assistant' | 'business' | 'creative' | 'automation' | 'data' | 'career';
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -222,6 +223,12 @@ export default function App() {
         </div>
         <div className="flex items-center gap-2">{user ? <span className="hidden max-w-[130px] truncate text-xs text-slate-400 sm:inline">{user.displayName || user.email}</span> : <button onClick={() => setAuthOpen(true)} className="rounded-full border border-violet-300/20 px-3 py-1.5 text-[11px] text-violet-200">Sign in</button>}<span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking AI…' : aiConfigured ? '● AI connected' : '● AI setup needed'}</span></div>
       </header>
+
+      <div className="sticky top-[72px] z-[19] border-b border-white/[.06] bg-[#090714]/90 px-4 py-3 backdrop-blur-xl sm:px-7">
+        <div className="mx-auto max-w-6xl">
+          <LiquidTabs tabs={tools.map(t => ({ id: t.id, label: t.title, icon: <t.icon size={16} /> }))} value={active} onChange={changeTool} />
+        </div>
+      </div>
 
       <div className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-7">
         {!messages.length ? <>
