@@ -324,7 +324,7 @@ export default function App() {
         </> : <section className="mx-auto max-w-3xl space-y-5">
           <div className="mb-7 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-3"><img src={current.image} alt="" className="h-14 w-16 rounded-xl object-cover" /><div><p className="text-sm font-bold">{current.title}</p><p className="text-xs text-slate-400">{current.subtitle}</p></div></div>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-slate-500">Your conversation · saved to your account when sync is available</p>
+            <p className="text-[11px] text-slate-500">Your conversation · private to your account</p>
             <div className="flex flex-wrap gap-2">
               <button onClick={() => void copyLatestResponse()} disabled={!messages.some(message => message.role === 'assistant')} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-violet-300/30 disabled:opacity-40"><ClipboardCopy size={13} /> Copy reply</button>
               <button onClick={exportConversation} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-violet-300/30"><Download size={13} /> Export</button>
