@@ -145,6 +145,27 @@ async function startServer() {
     }
   });
 
+
+  // Skilvra AI chat: provider credentials stay server-side.
+  app.post('/api/ai/chat', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) { res.status(503).json({ error: 'AI is not connected yet. Add GEMINI_API_KEY to the Vercel server environment to enable responses.' }); return; }
+    const body = req.body as { messages?: Array<{ role?: string; content?: string }>; system?: string };
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
+    if (!messages.length || messages.some(m => typeof m.content !== 'string' || !['user','assistant'].includes(String(m.role)))) { res.status(400).json({ error: 'Send a valid conversation first.' }); return; }
+    try {
+      const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: String(body.system ?? 'You are Skilvra AI.').slice(0,22000) }] }, contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content).slice(0,18000) }] })), generationConfig: { temperature: 0.7, maxOutputTokens: 1800 } })
+      });
+      const result = await upstream.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; error?: { message?: string } };
+      if (!upstream.ok) { res.status(502).json({ error: result.error?.message ?? 'AI provider request failed.' }); return; }
+      const answer = result.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('').trim();
+      if (!answer) { res.status(502).json({ error: 'AI provider returned an empty response.' }); return; }
+      res.json({ text: answer });
+    } catch (error) { res.status(502).json({ error: error instanceof Error ? error.message : 'AI request failed.' }); }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
