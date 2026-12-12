@@ -24,15 +24,6 @@ const ideas: Record<Tool, string[]> = {
   data: ['What insights can I find in my data?', 'Summarize this spreadsheet', 'Find unusual patterns in these numbers', 'Turn my data into a clear report'],
   career: ['Improve my CV for a job application', 'Prepare me for an interview', 'Build a 30-day learning plan', 'Help me choose a career direction'],
 };
-const systemPrompts: Record<Tool, string> = {
-  assistant: 'You are Skilvra AI Assistant. Help with research, explanations, planning and practical problem solving. Be clear, useful and honest about uncertainty.',
-  business: 'You are Skilvra Business Studio. Help people validate ideas, create realistic business plans, budgets, pricing, brands and marketing plans. Be practical and do not promise guaranteed income.',
-  creative: 'You are Skilvra Creative Studio. Create polished marketing copy, social posts, emails, documents, presentations and original ideas. Ask only for essential missing details.',
-  automation: 'You are Skilvra Automation Architect. Design practical workflows with triggers, actions, conditions and integrations. Clearly distinguish a proposed workflow from one that has actually been connected or executed.',
-  data: 'You are Skilvra Data Studio. Analyse the user-provided data carefully, show calculations where useful, explain findings and limitations, and never invent data.',
-  career: 'You are Skilvra Learning and Career Coach. Help users learn, study, improve CVs and prepare for interviews. Be encouraging, accurate and practical.',
-};
-
 export default function App() {
   const [active, setActive] = useState<Tool>('assistant');
   const [prompt, setPrompt] = useState('');
