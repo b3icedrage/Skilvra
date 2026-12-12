@@ -13,8 +13,11 @@ export default async function handler(req:any,res:any) {
   const currency=typeof req.body?.currency==='string'?req.body.currency.trim().toLowerCase():'';
   if(!address||address.length>200) return res.status(400).json({error:'Enter a valid wallet address.'});
   const ticker=await validatePayoutAddress(address,currency);
+  const db=adminDb();
   await walletRef.set({userId:user.uid,walletAddress:address,payoutCurrency:ticker,walletValidatedAt:new Date(),updatedAt:new Date()},{merge:true});
-  return res.status(200).json({address,currency:ticker,message:'Wallet address validated and saved privately.'});
+  const waiting=await db.collection('creatorPayouts').where('creatorId','==',user.uid).where('status','==','awaiting_wallet').limit(100).get();
+  if(!waiting.empty){const batch=db.batch();waiting.docs.forEach(item=>batch.update(item.ref,{walletAddress:address,payoutCurrency:ticker,status:'ready_manual',updatedAt:new Date()}));await batch.commit();}
+  return res.status(200).json({address,currency:ticker,queuedPayoutsUpdated:waiting.size,message:'Wallet validated and saved privately.'});
  } catch(error) {
   if(error instanceof FirebaseRequestAuthError) return res.status(error.statusCode).json({error:error.message});
   console.error('NOWPayments seller wallet setup failed:',error);
