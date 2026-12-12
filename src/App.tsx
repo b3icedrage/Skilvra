@@ -4,6 +4,7 @@ import { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword, s
 import { ArrowUp, BarChart3, BriefcaseBusiness, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, Settings2, Sparkles, Workflow, X, Zap } from 'lucide-react';
 import { formatDatasetProfile, profileDataset, type DatasetProfile } from './lib/data-insights';
 import { LiquidTabs } from './components/LiquidTabs';
+import { WorkspaceSuite } from './components/WorkspaceSuite';
 
 type Tool = 'assistant' | 'business' | 'creative' | 'automation' | 'data' | 'career';
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -265,6 +266,7 @@ export default function App() {
             <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-violet-300">A little inspiration</p><h3 className="mt-1 text-lg font-bold">What would you like to get done?</h3></div>
             <div className="grid gap-2 sm:grid-cols-2">{ideas.assistant.map(s => <button key={s} onClick={() => send(s)} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3 text-left text-xs text-slate-300 transition hover:border-violet-400/30 hover:bg-violet-500/[.06]">{s}<span className="float-right text-violet-300">↗</span></button>)}</div>
           </section>
+          <WorkspaceSuite />
         </> : <section className="mx-auto max-w-3xl space-y-5">
           <div className="mb-7 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-3"><img src={current.image} alt="" className="h-14 w-16 rounded-xl object-cover" /><div><p className="text-sm font-bold">{current.title}</p><p className="text-xs text-slate-400">{current.subtitle}</p></div></div>
           {messages.map((m, i) => <div key={i} className={'flex gap-3 ' + (m.role === 'user' ? 'justify-end' : '')}>{m.role === 'assistant' && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500"><Sparkles size={16} /></span>}<div className={'max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-7 ' + (m.role === 'user' ? 'bg-violet-600 text-white' : 'border border-white/10 bg-white/[.04] text-slate-200')}>{m.content}</div></div>)}
