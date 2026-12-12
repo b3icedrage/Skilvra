@@ -18,10 +18,10 @@ export default async function handler(req: any, res: any) {
         const value = doc.data();
         return {
           bookingId: doc.id,
-          amount: value.creatorAmount ?? value.amount ?? null,
-          currency: value.payoutCurrency ?? null,
+          amount: Number.isSafeInteger(value.creatorNetCents) ? value.creatorNetCents / 100 : null,
+          currency: value.currency ?? 'USD',
           walletAddress: value.walletAddress ?? null,
-          network: value.payoutNetwork ?? value.network ?? null,
+          network: value.payoutCurrency ?? null,
           createdAt: value.createdAt?.toDate?.()?.toISOString?.() ?? null,
           status: value.status,
         };
