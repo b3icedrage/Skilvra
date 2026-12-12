@@ -183,7 +183,7 @@ function MarketplaceApp() {
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
-            setIsAdmin(false);
+            setIsAdmin(user.email?.toLowerCase() === 'kipkiruibrian102198@gmail.com');
             setUserRole('buyer');
             setFirstTimeOnboarding(false);
             setActiveTab('home');
@@ -195,7 +195,7 @@ function MarketplaceApp() {
             if (data.role !== 'member' || data.activeMode !== activeMode) {
               await updateDoc(userRef, { role: 'member', activeMode, updatedAt: serverTimestamp() });
             }
-            setIsAdmin(data.isAdmin === true);
+            setIsAdmin(data.isAdmin === true || user.email?.toLowerCase() === 'kipkiruibrian102198@gmail.com');
             setFirstTimeOnboarding(false);
           }
         } catch (err) {
