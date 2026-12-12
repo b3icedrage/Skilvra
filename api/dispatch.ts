@@ -38,21 +38,23 @@ export const config = { api: { bodyParser: false } };
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   const rawPath = req.query?.path;
   const path = Array.isArray(rawPath) ? rawPath.join('/') : rawPath || '';
+  const apiKey = process.env.NVIDIA_API_KEY?.trim();
+
   if (path === 'health') {
     return res.status(200).json({
       ok: true,
       product: 'Skilvra AI',
-      aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      aiConfigured: Boolean(apiKey),
+      provider: apiKey ? 'NVIDIA NIM' : null,
     });
   }
 
   if (path !== 'ai/chat') return res.status(404).json({ error: 'API route not found.' });
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     return res.status(503).json({
-      error: 'AI is not connected yet. Add GEMINI_API_KEY to the Vercel server environment.',
+      error: 'AI is not connected yet. Add NVIDIA_API_KEY to the Vercel server environment.',
     });
   }
 
@@ -78,38 +80,47 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
   }
 
+  const model = process.env.NVIDIA_NIM_MODEL?.trim() || 'openai/gpt-oss-20b';
+  const chatMessages = [
+    { role: 'system', content: String(body.system || 'You are Skilvra AI.').slice(0, 22_000) },
+    ...messages.map(message => ({ role: message.role, content: message.content })),
+  ];
+
   try {
-    const upstream = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: String(body.system || 'You are Skilvra AI.').slice(0, 22_000) }],
-          },
-          contents: messages.map(message => ({
-            role: message.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: message.content }],
-          })),
-          generationConfig: { temperature: 0.7, maxOutputTokens: 1800 },
-        }),
-      }
-    );
+    const upstream = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        messages: chatMessages,
+        temperature: 0.7,
+        max_tokens: 1800,
+        stream: false,
+      }),
+      signal: AbortSignal.timeout(55_000),
+    });
 
     const result = await upstream.json() as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      choices?: Array<{ message?: { content?: string | null } }>;
       error?: { message?: string };
     };
+
     if (!upstream.ok) {
-      return res.status(502).json({ error: result.error?.message || 'The AI provider could not complete the request.' });
+      const providerMessage = result.error?.message || 'The NVIDIA AI service could not complete the request.';
+      return res.status(upstream.status === 429 ? 429 : 502).json({ error: providerMessage });
     }
-    const answer = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
-    if (!answer) return res.status(502).json({ error: 'The AI provider returned an empty response.' });
-    return res.status(200).json({ text: answer });
+
+    const answer = result.choices?.[0]?.message?.content?.trim();
+    if (!answer) return res.status(502).json({ error: 'NVIDIA returned an empty response.' });
+    return res.status(200).json({ text: answer, provider: 'NVIDIA NIM', model });
   } catch (error) {
-    return res.status(502).json({
-      error: error instanceof Error ? error.message : 'The AI request failed.',
-    });
+    const message = error instanceof Error && error.name === 'TimeoutError'
+      ? 'The NVIDIA AI request timed out. Please try again.'
+      : 'The NVIDIA AI request failed. Please try again.';
+    return res.status(502).json({ error: message });
   }
 }
