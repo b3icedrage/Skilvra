@@ -80,7 +80,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
   }
 
-  const model = process.env.NVIDIA_NIM_MODEL?.trim() || 'openai/gpt-oss-20b';
+  const model = process.env.NVIDIA_NIM_MODEL?.trim() || 'nvidia/nemotron-3.5-bolt-e4b';
   const chatMessages = [
     { role: 'system', content: String(body.system || 'You are Skilvra AI.').slice(0, 22_000) },
     ...messages.map(message => ({ role: message.role, content: message.content })),
@@ -98,20 +98,37 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         model,
         messages: chatMessages,
         temperature: 0.7,
-        max_tokens: 1800,
+        max_tokens: 1200,
         stream: false,
+        chat_template_kwargs: { enable_thinking: false },
       }),
       signal: AbortSignal.timeout(55_000),
     });
 
-    const result = await upstream.json() as {
+    const rawResponse = await upstream.text();
+    let result: {
       choices?: Array<{ message?: { content?: string | null } }>;
       error?: { message?: string };
-    };
+    } = {};
+    try {
+      result = JSON.parse(rawResponse) as typeof result;
+    } catch {
+      console.error('[Skilvra NVIDIA] Non-JSON response', { status: upstream.status, model, body: rawResponse.slice(0, 400) });
+    }
 
     if (!upstream.ok) {
-      const providerMessage = result.error?.message || 'The NVIDIA AI service could not complete the request.';
-      return res.status(upstream.status === 429 ? 429 : 502).json({ error: providerMessage });
+      const providerMessage = result.error?.message || 'NVIDIA returned an unreadable error response.';
+      console.error('[Skilvra NVIDIA] Upstream request failed', { status: upstream.status, model, message: providerMessage.slice(0, 400) });
+      const friendlyMessage = upstream.status === 401 || upstream.status === 403
+        ? 'NVIDIA rejected the API key. Check that the Vercel NVIDIA_API_KEY is valid.'
+        : upstream.status === 404
+          ? 'The configured NVIDIA model was not found. Check NVIDIA_NIM_MODEL.'
+          : upstream.status === 429
+            ? 'NVIDIA rate limit reached. Please wait a moment and try again.'
+            : upstream.status >= 500
+              ? 'NVIDIA is temporarily unable to serve this model. Please try again shortly.'
+              : providerMessage;
+      return res.status(upstream.status === 429 ? 429 : 502).json({ error: friendlyMessage });
     }
 
     const answer = result.choices?.[0]?.message?.content?.trim();
