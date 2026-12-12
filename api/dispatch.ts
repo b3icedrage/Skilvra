@@ -37,6 +37,7 @@ async function readBody(req: ApiRequest): Promise<Record<string, unknown>> {
 export const config = { api: { bodyParser: false } };
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
+  try {
   const rawPath = req.query?.path;
   const path = Array.isArray(rawPath) ? rawPath.join('/') : rawPath || '';
   const apiKey = process.env.NVIDIA_API_KEY?.trim();
@@ -188,5 +189,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       : 'The NVIDIA AI request failed. Please try again.';
     await releaseUsage();
     return res.status(502).json({ error: message });
+  }
+  } catch (error) {
+    console.error('[Skilvra API] Unhandled request error', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(500).json({ error: 'Skilvra could not complete this request because of a server configuration or database error. Please try again shortly.' });
   }
 }
