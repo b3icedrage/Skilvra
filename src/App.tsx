@@ -111,20 +111,20 @@ function MarketplaceApp() {
   useEffect(() => {
     if (selectedProvider) {
       applyPageSeo({
-        title: `${selectedProvider.headline} | ${selectedProvider.fullName} | Skilvra`,
+        title: `${selectedProvider.headline} | ${selectedProvider.fullName} | Globalpay`,
         description: selectedProvider.bio.slice(0, 160),
       });
       return;
     }
     if (activeTab === 'home' || activeTab === 'directory' || activeTab === 'onlineServices' || activeTab === 'localServices') {
       applyPageSeo({
-        title: activeTab === 'home' ? 'Reviews | Skilvra' : activeTab === 'onlineServices' ? 'Find Online Services | Skilvra' : activeTab === 'localServices' ? 'Find Local Services | Skilvra' : 'Explore Services | Skilvra',
-        description: activeTab === 'home' ? 'Read customer reviews and discover trusted professionals on Skilvra.' : activeTab === 'onlineServices' ? 'Hire skilled professionals for online services worldwide on Skilvra.' : activeTab === 'localServices' ? 'Find trusted local and in-person professionals on Skilvra.' : 'Explore trusted professionals for online and local services on Skilvra.',
+        title: activeTab === 'home' ? 'Reviews | Globalpay' : activeTab === 'onlineServices' ? 'Find Online Services | Globalpay' : activeTab === 'localServices' ? 'Find Local Services | Globalpay' : 'Explore Services | Globalpay',
+        description: activeTab === 'home' ? 'Read customer reviews and discover trusted professionals on Globalpay.' : activeTab === 'onlineServices' ? 'Hire skilled professionals for online services worldwide on Globalpay.' : activeTab === 'localServices' ? 'Find trusted local and in-person professionals on Globalpay.' : 'Explore trusted professionals for online and local services on Globalpay.',
       });
     } else {
       applyPageSeo({
-        title: `${activeTab[0].toUpperCase()}${activeTab.slice(1)} | Skilvra`,
-        description: 'Manage your Skilvra marketplace account and services.',
+        title: `${activeTab[0].toUpperCase()}${activeTab.slice(1)} | Globalpay`,
+        description: 'Manage your Globalpay marketplace account and services.',
       });
     }
   }, [activeTab, selectedProvider]);
@@ -262,7 +262,7 @@ function MarketplaceApp() {
         if (!comment || rating < 1 || rating > 5) return;
         items.push({
           id: reviewDoc.id,
-          reviewerName: String(d.reviewerName ?? d.clientName ?? 'Skilvra customer'),
+          reviewerName: String(d.reviewerName ?? d.clientName ?? 'Globalpay customer'),
           providerName: String(d.providerName ?? d.sellerName ?? 'Service provider'),
           providerHeadline: String(d.providerHeadline ?? d.serviceName ?? ''),
           rating,
@@ -926,7 +926,7 @@ function MarketplaceApp() {
   };
 
   if (!authReady) {
-    return <div className="min-h-screen flex items-center justify-center bg-guild-950 text-guild-100">Loading Skilvra…</div>;
+    return <div className="min-h-screen flex items-center justify-center bg-guild-950 text-guild-100">Loading Globalpay…</div>;
   }
 
   if (!firebaseUser) {
@@ -1051,7 +1051,7 @@ function MarketplaceApp() {
 
       <footer className="w-full min-w-0 border-t border-guild-800 bg-guild-950">
         <div className="mx-auto flex max-w-[1240px] flex-col items-center justify-between gap-4 px-6 py-6 text-xs text-guild-500 sm:flex-row">
-          <span>Skilvra · Online &amp; Physical Service Marketplace</span>
+          <span>Globalpay · Online &amp; Physical Service Marketplace</span>
           <div className="flex items-center gap-6">
             <button
               type="button"
