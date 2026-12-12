@@ -38,13 +38,22 @@ declare const __FIREBASE_CONFIG__: FirebaseOptions & {
 
 const firebaseConfig = __FIREBASE_CONFIG__;
 
-if (!firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.appId) {
-  throw new Error(
-    'Firebase configuration is missing. Check FIREBASE_API_KEY, FIREBASE_PROJECT_ID, and FIREBASE_APP_ID in Vercel.'
-  );
-}
+// Keep the public workspace renderable when a Preview deployment has not yet
+// received Firebase settings. Authentication and cloud data remain disabled
+// until real project values are configured; never silently connect to a demo.
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey?.trim() && firebaseConfig.projectId?.trim() && firebaseConfig.appId?.trim()
+);
 
-const app = initializeApp(firebaseConfig);
+const app = initializeApp({
+  ...firebaseConfig,
+  apiKey: firebaseConfig.apiKey || 'skilvra-preview-not-configured',
+  authDomain: firebaseConfig.authDomain || 'localhost',
+  projectId: firebaseConfig.projectId || 'skilvra-preview-not-configured',
+  appId: firebaseConfig.appId || '1:0:web:preview-not-configured',
+  storageBucket: firebaseConfig.storageBucket || 'skilvra-preview-not-configured.appspot.com',
+  messagingSenderId: firebaseConfig.messagingSenderId || '0',
+});
 export const db = firebaseConfig.firestoreDatabaseId
   ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
   : getFirestore(app);
@@ -114,7 +123,7 @@ async function testConnection() {
   }
 }
 
-void testConnection();
+if (isFirebaseConfigured) void testConnection();
 
 export {
   signInWithPopup,
