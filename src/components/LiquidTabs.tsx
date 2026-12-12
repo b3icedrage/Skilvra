@@ -39,8 +39,25 @@ export function LiquidTabs<T extends string>({
             />
           )}
           <span className="liquid-tab-content">
-            {tab.icon}
-            <span>{tab.label}</span>
+            {tab.icon && (
+              <motion.span
+                className="liquid-tab-icon"
+                animate={{
+                  scale: value === tab.id ? 1.12 : 1,
+                  rotate: value === tab.id ? 0 : -6,
+                  y: value === tab.id ? -1 : 0,
+                }}
+                transition={{ type: "spring", stiffness: 500, damping: 22 }}
+              >
+                {tab.icon}
+              </motion.span>
+            )}
+            <motion.span
+              animate={{ y: value === tab.id ? 0 : 1, opacity: value === tab.id ? 1 : 0.82 }}
+              transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            >
+              {tab.label}
+            </motion.span>
           </span>
         </button>
       ))}
