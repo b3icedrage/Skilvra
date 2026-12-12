@@ -21,3 +21,6 @@ Set the Firebase public web configuration, `FIREBASE_SERVICE_ACCOUNT_JSON`, and 
 - Subscription cards are informational; paid subscription checkout and verified billing webhooks must be connected before charging for Pro or Business.
 - Currency values use the live public exchange-rate feed when available; rates are indicative and should not be used to settle payments.
 - Automation Studio designs workflows; it does not execute external integrations.
+
+
+The CI workflow builds this directory independently of the legacy root application.
