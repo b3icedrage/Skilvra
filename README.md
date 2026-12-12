@@ -62,7 +62,7 @@ Never prefix `NVIDIA_API_KEY` or `FIREBASE_SERVICE_ACCOUNT_JSON` with `VITE_`.
 
 - AI responses require a valid `NVIDIA_API_KEY`.
 - Automation is a workflow-design assistant, not an execution engine.
-- Data Studio accepts CSV, JSON, TXT and Markdown files up to 1 MB, creates a browser-side row/column/numeric profile, and sends a bounded text excerpt to AI. PDF/XLSX parsing and large-file processing are not implemented.
+- Data Studio accepts CSV, JSON, TXT and Markdown files up to 1 MB, creates a browser-side row/column/numeric profile with compact numeric bar previews, and sends a bounded text excerpt to AI. PDF/XLSX parsing and large-file processing are not implemented.
 - Creative Studio generates text and creative concepts; direct image generation and export integrations are not connected.
 - Automation Studio designs workflows but does not execute external integrations.
 - Pro and Business checkout, payment webhooks, cancellation handling and customer billing portal are not connected.
