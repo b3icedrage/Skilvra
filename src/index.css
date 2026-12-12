@@ -180,3 +180,6 @@
 @keyframes skilvra-float { 0%,100%{translate:0 0;rotate:0deg} 50%{translate:12px 18px;rotate:7deg} }
 @keyframes skilvra-bob { 0%,100%{translate:0 0} 50%{translate:0 -5px} }
 @media(prefers-reduced-motion:reduce){.skilvra-gloss-blob,.skilvra-primary-cta{animation:none}}
+
+/* Skilvra AI workspace */
+:root{color-scheme:dark}body{background:#090714;color:#f8fafc}textarea{font-family:inherit}
