@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, googleProvider, updateProfile, signOut, onAuthStateChanged, collection, query, where, getDocs, doc, setDoc, serverTimestamp, type User } from './firebase';
 import { ArrowUp, BarChart3, BriefcaseBusiness, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, Settings2, Sparkles, Workflow, X, Zap } from 'lucide-react';
 
 type Tool = 'assistant' | 'business' | 'creative' | 'automation' | 'data' | 'career';
 type Msg = { role: 'user' | 'assistant'; content: string };
+type SavedConversation = { id: string; title: string; studio: Tool; messages: Msg[]; updatedAt?: number };
+type Usage = { plan: string; used: number; limit: number; remaining: number };
 type ToolInfo = { id: Tool; title: string; subtitle: string; description: string; icon: typeof Sparkles; image: string; accent: string };
 const tools: ToolInfo[] = [
   { id: 'assistant', title: 'AI Assistant', subtitle: 'Think, research and solve', description: 'A helpful partner for questions, planning, explanations and everyday problem-solving.', icon: MessageSquare, image: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1000&q=85', accent: 'from-violet-500/70' },
@@ -39,18 +42,53 @@ export default function App() {
   const [fileName, setFileName] = useState('');
   const [fileText, setFileText] = useState('');
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [recentConversations, setRecentConversations] = useState<SavedConversation[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [plansOpen, setPlansOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const current = tools.find(t => t.id === active)!;
 
   useEffect(() => {
     let alive = true;
     fetch('/api/health').then(r => r.json()).then(d => { if (alive) setAiConfigured(Boolean(d.aiConfigured)); }).catch(() => { if (alive) setAiConfigured(false); });
-    return () => { alive = false; };
+    const unsubscribe = onAuthStateChanged(auth, async currentUser => {
+      if (!alive) return;
+      setUser(currentUser);
+      setMessages([]);
+      setConversationId(null);
+      setRecentConversations([]);
+      setUsage(null);
+      if (!currentUser) return;
+      try {
+        const snapshot = await getDocs(query(collection(db, 'aiConversations'), where('uid', '==', currentUser.uid)));
+        const items = snapshot.docs.map(item => {
+          const data = item.data();
+          const stamp = data.updatedAt?.toMillis?.() || 0;
+          return { id: item.id, title: String(data.title || 'Untitled conversation'), studio: data.studio as Tool, messages: Array.isArray(data.messages) ? data.messages as Msg[] : [], updatedAt: stamp };
+        }).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12);
+        if (alive) setRecentConversations(items);
+      } catch (error) { console.error('Could not load saved conversations', error); }
+      try {
+        const token = await currentUser.getIdToken();
+        const response = await fetch('/api/ai/usage', { headers: { Authorization: 'Bearer ' + token } });
+        if (response.ok && alive) setUsage(await response.json());
+      } catch (error) { console.error('Could not load AI usage', error); }
+    });
+    return () => { alive = false; unsubscribe(); };
   }, []);
 
   async function send(value = prompt) {
     const q = value.trim();
     if (!q || busy) return;
+    if (!user) { setAuthOpen(true); setNotice('Sign in to save your work and use Skilvra AI.'); return; }
     const next = [...messages, { role: 'user' as const, content: q }];
     setMessages(next);
     setPrompt('');
@@ -58,10 +96,24 @@ export default function App() {
     setNotice('');
     try {
       const fileContext = active === 'data' && fileText ? '\n\nUser file ' + fileName + ':\n' + fileText.slice(0, 18000) : '';
-      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, system: systemPrompts[active] + fileContext }) });
+      const token = await user.getIdToken();
+      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next, system: systemPrompts[active] + fileContext }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'AI service unavailable');
-      setMessages([...next, { role: 'assistant', content: d.text }]);
+      const completed = [...next, { role: 'assistant' as const, content: d.text }];
+      setMessages(completed);
+      if (d.usage) setUsage({ ...d.usage, remaining: Math.max(0, d.usage.limit - d.usage.used) });
+      const id = conversationId || crypto.randomUUID();
+      setConversationId(id);
+      await setDoc(doc(db, 'aiConversations', id), {
+        uid: user.uid,
+        title: (completed.find(m => m.role === 'user')?.content || 'New conversation').slice(0, 160),
+        studio: active,
+        messages: completed.slice(-60),
+        ...(conversationId ? {} : { createdAt: serverTimestamp() }),
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      setRecentConversations(items => [{ id, title: (completed.find(m => m.role === 'user')?.content || 'New conversation').slice(0, 160), studio: active, messages: completed, updatedAt: Date.now() }, ...items.filter(item => item.id !== id)].slice(0, 12));
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Could not reach AI service.');
     } finally {
@@ -81,14 +133,46 @@ export default function App() {
     }
   }
 
+  async function handleAuth() {
+    setAuthError('');
+    try {
+      if (authMode === 'signup') {
+        if (authName.trim().length < 2) throw new Error('Enter your name.');
+        const credential = await createUserWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        await updateProfile(credential.user, { displayName: authName.trim() });
+      } else {
+        await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+      }
+      setAuthOpen(false);
+      setAuthPassword('');
+    } catch (error) { setAuthError(error instanceof Error ? error.message : 'Could not sign in.'); }
+  }
+
+  async function handleGoogle() {
+    setAuthError('');
+    try { await signInWithPopup(auth, googleProvider); setAuthOpen(false); }
+    catch (error) { setAuthError(error instanceof Error ? error.message : 'Google sign-in failed.'); }
+  }
+
+  function openConversation(item: SavedConversation) {
+    setActive(item.studio);
+    setMessages(item.messages);
+    setConversationId(item.id);
+    setNotice('');
+    setMobile(false);
+  }
+
   function changeTool(id: Tool) {
     setActive(id);
     setMessages([]);
+    setConversationId(null);
     setNotice('');
     setMobile(false);
   }
 
   return <div className="min-h-screen bg-[#090714] text-slate-100">
+    {plansOpen && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"><div className="w-full max-w-3xl rounded-3xl border border-violet-300/20 bg-[#151124] p-6 shadow-2xl"><div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-violet-300">Skilvra plans</p><h2 className="mt-1 text-2xl font-extrabold">Choose how you work</h2><p className="mt-1 text-sm text-slate-400">Paid checkout is being connected. No payment will be taken here.</p></div><button onClick={() => setPlansOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5"><X /></button></div><div className="grid gap-3 md:grid-cols-3"><div className="rounded-2xl border border-white/10 bg-white/[.03] p-4"><p className="text-sm font-bold">Free</p><p className="mt-2 text-2xl font-extrabold">$0</p><p className="mt-2 text-xs leading-5 text-slate-400">40 AI messages each month. Six studios and saved conversations.</p><span className="mt-5 inline-block rounded-lg bg-white/10 px-3 py-2 text-xs text-slate-300">{usage?.plan === 'free' || !usage ? 'Current plan' : 'Available'}</span></div><div className="rounded-2xl border border-violet-300/30 bg-violet-500/[.08] p-4"><p className="text-sm font-bold text-violet-200">Pro</p><p className="mt-2 text-2xl font-extrabold">Coming soon</p><p className="mt-2 text-xs leading-5 text-slate-300">Up to 1,200 AI messages monthly and expanded personal workspace tools.</p><span className="mt-5 inline-block rounded-lg border border-violet-300/20 px-3 py-2 text-xs text-violet-200">Checkout not connected</span></div><div className="rounded-2xl border border-fuchsia-300/20 bg-fuchsia-500/[.06] p-4"><p className="text-sm font-bold text-fuchsia-200">Business</p><p className="mt-2 text-2xl font-extrabold">Coming soon</p><p className="mt-2 text-xs leading-5 text-slate-300">Up to 5,000 AI messages monthly and planned collaboration features.</p><span className="mt-5 inline-block rounded-lg border border-fuchsia-300/20 px-3 py-2 text-xs text-fuchsia-200">Checkout not connected</span></div></div><p className="mt-5 text-[11px] leading-5 text-slate-500">Usage limits are enforced on the server. Pro and Business access will only activate after a verified billing event; selecting a plan here cannot grant paid access.</p></div></div>}
+    {authOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"><div className="w-full max-w-md rounded-3xl border border-violet-300/20 bg-[#151124] p-6 shadow-2xl"><div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-violet-300">Your AI workspace</p><h2 className="mt-1 text-2xl font-extrabold">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2></div><button onClick={() => setAuthOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5"><X /></button></div>{authError && <p className="mb-3 rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-xs text-red-200">{authError}</p>}<form onSubmit={e => { e.preventDefault(); void handleAuth(); }} className="space-y-3">{authMode === 'signup' && <input value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Your name" required className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none focus:border-violet-400/50" />}<input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="Email address" required className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none focus:border-violet-400/50" /><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="Password (8+ characters)" minLength={8} required className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none focus:border-violet-400/50" /><button className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-sm font-bold">{authMode === 'signup' ? 'Create account' : 'Sign in'}</button></form><button onClick={() => void handleGoogle()} className="mt-3 w-full rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200">Continue with Google</button><button onClick={() => setAuthMode(authMode === 'signup' ? 'signin' : 'signup')} className="mt-4 w-full text-center text-xs text-violet-300">{authMode === 'signup' ? 'Already have an account? Sign in' : 'New to Skilvra? Create account'}</button><p className="mt-5 text-center text-[10px] leading-5 text-slate-500">Your conversations are private to your account. Free includes 40 AI messages per month.</p></div></div>}
     <aside className={'fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-white/[.07] bg-[#0d0a1a] px-4 py-5 transition-transform md:translate-x-0 ' + (mobile ? 'translate-x-0' : '-translate-x-full')}>
       <div className="flex items-center justify-between px-2">
         <button onClick={() => changeTool('assistant')} className="flex items-center gap-3" aria-label="Skilvra home">
@@ -97,16 +181,17 @@ export default function App() {
         </button>
         <button className="md:hidden" onClick={() => setMobile(false)} aria-label="Close menu"><X /></button>
       </div>
-      <button onClick={() => { setMessages([]); setActive('assistant'); setNotice(''); setMobile(false); }} className="mt-8 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-sm font-bold shadow-lg shadow-violet-950/40"><Plus size={17} /> New conversation</button>
+      <button onClick={() => { setMessages([]); setConversationId(null); setActive('assistant'); setNotice(''); setMobile(false); }} className="mt-8 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-sm font-bold shadow-lg shadow-violet-950/40"><Plus size={17} /> New conversation</button>
       <p className="mb-3 mt-8 px-2 text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your workspace</p>
       <nav className="space-y-1">
         {tools.map(t => { const Icon = t.icon; return <button key={t.id} onClick={() => changeTool(t.id)} className={'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ' + (active === t.id ? 'bg-violet-500/15 text-violet-200 ring-1 ring-violet-300/10' : 'text-slate-400 hover:bg-white/5 hover:text-white')}><Icon size={18} /><span className="text-sm font-semibold">{t.title}</span></button>; })}
       </nav>
       <div className="mt-auto rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[.12] to-fuchsia-500/[.05] p-4">
-        <div className="flex items-center gap-2 text-sm font-bold"><Zap size={16} className="text-violet-300" /> Skilvra Free</div>
-        <p className="mt-2 text-xs leading-5 text-slate-400">Useful AI tools in one workspace. Premium plans will add higher limits and advanced features.</p>
+        <div className="flex items-center gap-2 text-sm font-bold"><Zap size={16} className="text-violet-300" /> Skilvra {usage?.plan ? usage.plan[0].toUpperCase()+usage.plan.slice(1) : 'Free'}</div>
+        <p className="mt-2 text-xs leading-5 text-slate-400">{usage ? usage.remaining + ' of ' + usage.limit + ' AI messages left this month.' : 'Sign in to track your monthly AI usage.'}</p>
+        <button onClick={() => setNotice('Pro and Business checkout will be enabled once a billing provider is connected. Your current plan and data are safe.')} className="mt-3 w-full rounded-lg border border-violet-300/20 bg-violet-400/10 px-3 py-2 text-xs font-bold text-violet-200">View plans · Upgrade</button>
       </div>
-      <button className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-400"><Settings2 size={17} /> Settings <span className="ml-auto text-[10px]">Coming soon</span></button>
+      <div className="mt-4 flex items-center gap-2">{user ? <><span className="min-w-0 flex-1 truncate px-2 text-xs text-slate-400">{user.displayName || user.email}</span><button onClick={() => void signOut(auth)} className="rounded-lg px-3 py-2 text-xs text-slate-400 hover:bg-white/5">Sign out</button></> : <button onClick={() => { setAuthMode('signup'); setAuthOpen(true); }} className="w-full rounded-xl bg-white/10 px-3 py-2.5 text-sm font-semibold text-white hover:bg-white/15">Sign in / Create account</button>}</div>
     </aside>
 
     {mobile && <button aria-label="Close navigation" onClick={() => setMobile(false)} className="fixed inset-0 z-30 bg-black/60 md:hidden" />}
@@ -116,7 +201,7 @@ export default function App() {
           <button className="md:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Menu /></button>
           <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-violet-300">One intelligent workspace</p><h1 className="text-base font-bold">{current.title}</h1></div>
         </div>
-        <span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking AI…' : aiConfigured ? '● AI connected' : '● AI setup needed'}</span>
+        <div className="flex items-center gap-2">{user ? <span className="hidden max-w-[130px] truncate text-xs text-slate-400 sm:inline">{user.displayName || user.email}</span> : <button onClick={() => setAuthOpen(true)} className="rounded-full border border-violet-300/20 px-3 py-1.5 text-[11px] text-violet-200">Sign in</button>}<span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking AI…' : aiConfigured ? '● AI connected' : '● AI setup needed'}</span></div>
       </header>
 
       <div className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-7">

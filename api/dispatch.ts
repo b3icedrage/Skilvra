@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import { adminAuth, adminDb } from '../server/firebase-admin';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ApiRequest = IncomingMessage & {
@@ -49,9 +50,36 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
   }
 
-  if (path !== 'ai/chat') return res.status(404).json({ error: 'API route not found.' });
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
+  if (!['ai/chat', 'ai/usage'].includes(path)) return res.status(404).json({ error: 'API route not found.' });
 
+  const authHeader = String(req.headers.authorization || '');
+  const tokenMatch = authHeader.match(/^Bearer (.+)$/i);
+  if (!tokenMatch) return res.status(401).json({ error: 'Sign in to use your Skilvra workspace.' });
+
+  let uid: string;
+  try {
+    const decoded = await adminAuth().verifyIdToken(tokenMatch[1], true);
+    uid = decoded.uid;
+  } catch {
+    return res.status(401).json({ error: 'Your session expired. Please sign in again.' });
+  }
+
+  const db = adminDb();
+  const month = new Date().toISOString().slice(0, 7);
+  const usageRef = db.collection('aiUsage').doc(uid + '_' + month);
+  const subscriptionRef = db.collection('aiSubscriptions').doc(uid);
+  const [usageSnap, subscriptionSnap] = await Promise.all([usageRef.get(), subscriptionRef.get()]);
+  const subscription = subscriptionSnap.data();
+  const activePlan = subscription?.status === 'active' ? String(subscription.plan || 'free') : 'free';
+  const limits: Record<string, number> = { free: 40, pro: 1200, business: 5000 };
+  const limit = limits[activePlan] || limits.free;
+  const used = Number(usageSnap.data()?.count || 0);
+
+  if (path === 'ai/usage') {
+    if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed.' });
+    return res.status(200).json({ plan: activePlan, used, limit, remaining: Math.max(0, limit - used), month });
+  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
   if (!apiKey) {
     return res.status(503).json({
       error: 'AI is not connected yet. Add NVIDIA_API_KEY to the Vercel server environment.',
@@ -78,6 +106,25 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     message.content.length > 18_000
   )) {
     return res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
+  }
+
+  const reservation = await db.runTransaction(async tx => {
+    const snap = await tx.get(usageRef);
+    const count = Number(snap.data()?.count || 0);
+    if (count >= limit) return { allowed: false, count };
+    tx.set(usageRef, { uid, month, count: count + 1, updatedAt: new Date() }, { merge: true });
+    return { allowed: true, count: count + 1 };
+  });
+  if (!reservation.allowed) {
+    return res.status(429).json({ error: `You've reached your ${activePlan} plan's monthly AI limit. Upgrade your plan or try again next month.`, usage: { used: reservation.count, limit, plan: activePlan } });
+  }
+
+  async function releaseUsage() {
+    await db.runTransaction(async tx => {
+      const snap = await tx.get(usageRef);
+      const count = Number(snap.data()?.count || 0);
+      if (count > 0) tx.set(usageRef, { count: count - 1, updatedAt: new Date() }, { merge: true });
+    });
   }
 
   const model = process.env.NVIDIA_NIM_MODEL?.trim() || 'nvidia/nemotron-3.5-bolt-e4b';
@@ -128,16 +175,18 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
             : upstream.status >= 500
               ? 'NVIDIA is temporarily unable to serve this model. Please try again shortly.'
               : providerMessage;
+      await releaseUsage();
       return res.status(upstream.status === 429 ? 429 : 502).json({ error: friendlyMessage });
     }
 
     const answer = result.choices?.[0]?.message?.content?.trim();
-    if (!answer) return res.status(502).json({ error: 'NVIDIA returned an empty response.' });
-    return res.status(200).json({ text: answer, provider: 'NVIDIA NIM', model });
+    if (!answer) { await releaseUsage(); return res.status(502).json({ error: 'NVIDIA returned an empty response.' }); }
+    return res.status(200).json({ text: answer, provider: 'NVIDIA NIM', model, usage: { used: reservation.count, limit, plan: activePlan } });
   } catch (error) {
     const message = error instanceof Error && error.name === 'TimeoutError'
       ? 'The NVIDIA AI request timed out. Please try again.'
       : 'The NVIDIA AI request failed. Please try again.';
+    await releaseUsage();
     return res.status(502).json({ error: message });
   }
 }

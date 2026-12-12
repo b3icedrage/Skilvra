@@ -11,6 +11,30 @@ Skilvra is an all-in-one AI workspace for everyone.
 - **Data Studio** — upload CSV, JSON, TXT or Markdown files and ask questions about their contents. PDF and Excel parsing are not enabled yet.
 - **Learning & Career** — learning plans, CV improvement and interview preparation.
 
+## Accounts and saved conversations
+
+- Firebase Authentication supports email/password and Google sign-in.
+- Signed-in users can save and reopen their own AI conversations across devices.
+- Firestore rules restrict each conversation to its owning Firebase user.
+- AI chat requests require a Firebase ID token verified by Firebase Admin on the server.
+- Never expose the Firebase Admin service-account JSON to the browser.
+
+## AI usage plans
+
+The server enforces monthly AI message limits using Firestore transactions:
+
+| Plan | Monthly AI messages |
+|---|---:|
+| Free | 40 |
+| Pro | 1,200 |
+| Business | 5,000 |
+
+The server reads paid entitlements from the server-managed `aiSubscriptions/{uid}` collection. Client-side plan selection cannot grant a paid plan. A trusted payment-provider webhook must verify successful subscription events and update this collection before paid access is enabled.
+
+**Paid checkout and webhook integration are not connected yet.** The plan screen is informational and does not take payments. Choose a billing provider and configure its verified webhook before enabling paid upgrades.
+
+Usage is tracked in `aiUsage/{uid_YYYY-MM}`. Failed provider calls release the reserved message count. The current per-IP in-memory limiter is supplemental; the Firestore account quota is the durable monthly limit.
+
 ## Run locally
 
 Requirements: Node.js 20+.
@@ -21,27 +45,23 @@ cp .env.example .env
 npm run dev
 ```
 
-Open the local URL printed by the server.
+The Vite client reads Firebase web configuration from the environment. The deployed Vercel API uses `api/dispatch.ts` and the Firebase Admin service account. The local Express development server has not yet been migrated to the NVIDIA + authenticated API flow; use a Vercel preview to test the complete account and usage flow.
 
-## AI provider setup
+## Environment variables
 
-Skilvra uses NVIDIA NIM through its OpenAI-compatible chat-completions API.
+Set these in Vercel:
 
-Set `NVIDIA_API_KEY` as a **server-side** environment variable in Vercel (and in `.env` for local development). Never prefix it with `VITE_` or place it in browser code.
+- `NVIDIA_API_KEY` — server-side NVIDIA NIM key.
+- `NVIDIA_NIM_MODEL` — optional model override; default is `nvidia/nemotron-3.5-bolt-e4b`.
+- `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID` — Firebase web app configuration.
+- `FIREBASE_SERVICE_ACCOUNT_JSON` — Firebase Admin service-account JSON, server-side only.
 
-The default model is `openai/gpt-oss-20b`. You can optionally override it with `NVIDIA_NIM_MODEL` using a model identifier available to your NVIDIA API key. The server sends requests to `https://integrate.api.nvidia.com/v1/chat/completions`.
-
-The API includes basic per-IP in-memory request limiting. NVIDIA's hosted free endpoints have provider-defined usage limits and are intended for prototyping; confirm the current terms and production eligibility in NVIDIA's documentation before a public launch. For production, add durable rate limiting, authentication, quotas, abuse monitoring and billing enforcement.
-
-## Product and billing status
-
-This branch does not collect creator payments, process service bookings, or pay out users.
-
-Subscription checkout, paid-plan entitlements, usage metering and billing webhooks are not connected yet. Do not advertise paid subscriptions as active until those systems are implemented and tested.
+Never prefix `NVIDIA_API_KEY` or `FIREBASE_SERVICE_ACCOUNT_JSON` with `VITE_`.
 
 ## Current limitations
 
 - AI responses require a valid `NVIDIA_API_KEY`.
 - Automation is a workflow-design assistant, not an execution engine.
 - Data uploads currently read CSV, JSON, TXT and Markdown text in the browser; PDF/XLSX parsing and large-file processing are not implemented.
-- Chat history is held in the current browser session and is not yet persisted to an account.
+- Pro and Business checkout, payment webhooks, cancellation handling and customer billing portal are not connected.
+- Team collaboration and multi-seat Business workspaces are planned, not active.

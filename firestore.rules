@@ -18,6 +18,32 @@ service cloud.firestore {
       allow write: if false;
     }
 
+
+    // Private AI workspace conversations. Users can only access their own records.
+    match /aiConversations/{conversationId} {
+      function ownsConversation() {
+        return request.auth != null && request.resource.data.uid == request.auth.uid;
+      }
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if ownsConversation()
+        && request.resource.data.keys().hasOnly(['uid', 'title', 'studio', 'messages', 'createdAt', 'updatedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.studio in ['assistant', 'business', 'creative', 'automation', 'data', 'career']
+        && request.resource.data.messages is list
+        && request.resource.data.messages.size() <= 60;
+      allow update: if ownsConversation()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.keys().hasOnly(['uid', 'title', 'studio', 'messages', 'createdAt', 'updatedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 160
+        && request.resource.data.studio in ['assistant', 'business', 'creative', 'automation', 'data', 'career']
+        && request.resource.data.messages is list
+        && request.resource.data.messages.size() <= 60;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
     // --- Primitive Helpers ---
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
