@@ -28,7 +28,7 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '512kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -36,6 +36,7 @@ async function startServer() {
       product: 'Skilvra AI',
       aiConfigured: Boolean(process.env.NVIDIA_API_KEY?.trim()),
       provider: process.env.NVIDIA_API_KEY?.trim() ? 'NVIDIA NIM' : null,
+      mode: 'local-only',
     });
   });
 
@@ -55,9 +56,12 @@ async function startServer() {
     }
 
     const body = req.body as { messages?: ChatMessage[]; studio?: string; context?: string };
-    const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
+    const incomingMessages = Array.isArray(body.messages) ? body.messages : [];
+    const messages = incomingMessages.slice(-20) as ChatMessage[];
     if (
-      messages.length === 0 ||
+      incomingMessages.length === 0 ||
+      incomingMessages.length > 60 ||
+      incomingMessages[incomingMessages.length - 1]?.role !== 'user' ||
       messages.some(message =>
         !message ||
         !['user', 'assistant'].includes(message.role) ||
@@ -65,7 +69,7 @@ async function startServer() {
         message.content.length > 18_000
       )
     ) {
-      res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
+      res.status(400).json({ error: 'Send a valid conversation of up to 60 messages, ending with a user message. Each message must be under 18,000 characters.' });
       return;
     }
 
