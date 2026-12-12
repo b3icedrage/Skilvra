@@ -13,6 +13,17 @@ type ApiResponse = {
   json(value: unknown): void;
 };
 
+function hasFirebaseAdminCredentials(): boolean {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
+  if (!raw) return false;
+  try {
+    const account = JSON.parse(raw) as { project_id?: string; client_email?: string; private_key?: string };
+    return Boolean(account.project_id && account.client_email && account.private_key);
+  } catch {
+    return false;
+  }
+}
+
 const windows = new Map<string, { startedAt: number; count: number }>();
 
 function allowed(key: string): boolean {
@@ -57,7 +68,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       ok: true,
       product: 'Skilvra AI',
       aiConfigured: Boolean(apiKey),
-      firebaseAdminConfigured: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()),
+      firebaseAdminConfigured: hasFirebaseAdminCredentials(),
       provider: apiKey ? 'NVIDIA NIM' : null,
     });
   }
