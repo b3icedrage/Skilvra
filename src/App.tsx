@@ -62,6 +62,8 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, async currentUser => {
       if (!alive) return;
       setUser(currentUser);
+      setMessages([]);
+      setConversationId(null);
       setRecentConversations([]);
       setUsage(null);
       if (!currentUser) return;
