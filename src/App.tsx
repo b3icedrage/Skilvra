@@ -1009,6 +1009,7 @@ function MarketplaceApp() {
             providers={firestoreProviders}
             bookings={bookings}
             isAdmin={isAdmin}
+            user={firebaseUser}
             onSetProviderActive={handleSetProviderActive}
             onSetProviderVerified={handleSetProviderVerified}
           />
