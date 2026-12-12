@@ -137,8 +137,8 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Skilvra AI server listening on http://0.0.0.0:${port}`);
+  app.listen(port, '127.0.0.1', () => {
+    console.log(`Skilvra AI server listening on http://127.0.0.1:${port}`);
   });
 }
 
