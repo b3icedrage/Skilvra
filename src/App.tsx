@@ -103,7 +103,7 @@ export default function App() {
       try {
         d = JSON.parse(responseText) as typeof d;
       } catch {
-        const detail = responseText.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
+        const detail = responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
         throw new Error(detail.slice(0, 240) || `Skilvra server error (${r.status}). Please try again.`);
       }
       if (!r.ok) throw new Error(d.error || `AI service unavailable (${r.status}).`);
