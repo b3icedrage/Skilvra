@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, googleProvider, updateProfile, signOut, onAuthStateChanged, collection, query, where, getDocs, doc, setDoc, serverTimestamp, type User } from './firebase';
 import { ArrowUp, BarChart3, BriefcaseBusiness, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, Settings2, Sparkles, Workflow, X, Zap } from 'lucide-react';
 import { formatDatasetProfile, profileDataset, type DatasetProfile } from './lib/data-insights';
@@ -230,7 +231,9 @@ export default function App() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-7">
+      <MotionConfig reducedMotion="user">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={active} initial={{ opacity: 0, y: 16, scale: 0.99, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }} exit={{ opacity: 0, y: -10, scale: 0.995, filter: "blur(5px)" }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }} className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-7">
         {!messages.length ? <>
           <section className="relative isolate overflow-hidden rounded-[30px] border border-violet-300/15 bg-[#15102a] shadow-2xl shadow-violet-950/20">
             <div className="absolute inset-0 -z-20 bg-cover bg-center opacity-35" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1800&q=85')" }} />
@@ -278,7 +281,9 @@ export default function App() {
           <p className="mt-2 text-center text-[10px] text-slate-600">AI can make mistakes. Review important information before acting.</p>
         </div>
         <footer className="mt-16 border-t border-white/[.06] pt-5 text-center text-[10px] text-slate-600">© 2026 Skilvra · One workspace. More possibilities.</footer>
-      </div>
+          </motion.div>
+        </AnimatePresence>
+      </MotionConfig>
     </main>
   </div>;
 }
