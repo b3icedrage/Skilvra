@@ -53,7 +53,7 @@ export function SignInModal({
               Sign in or register
             </h2>
             <p className="text-sm text-zinc-600 mt-1">
-              One account gives you access to your Globalpay AI workspace.
+              One account gives you access to your Skilvra AI workspace.
             </p>
           </div>
           <button
@@ -96,7 +96,7 @@ export function SignInModal({
         <div className="mt-6 pt-4 border-t border-zinc-100 flex items-start gap-2.5 text-xs text-zinc-500">
           <ShieldCheck className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
           <p>
-            Your account keeps your Globalpay AI workspace available across devices.
+            Your account keeps your Skilvra AI workspace available across devices.
           </p>
         </div>
       </div>
