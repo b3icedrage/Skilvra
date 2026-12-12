@@ -15,9 +15,9 @@ export function MobileHeader({ userName, searchQuery, onSearchChange, onOpenAcco
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0B0F19]/95 px-4 py-3 text-slate-50 shadow-sm backdrop-blur-md md:hidden">
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <a href="/explore" aria-label="Skilvra home" className="flex min-w-0 items-center gap-2">
-          <img src="/skilvra-logo.jpg?v=20261210" alt="Skilvra" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
-          <span className="truncate text-lg font-extrabold tracking-tight text-white">Skilvra</span>
+        <a href="/explore" aria-label="Globalpay AI home" className="flex min-w-0 items-center gap-2">
+          <img src="/globalpay-mark.svg" alt="Globalpay AI" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
+          <span className="truncate text-lg font-extrabold tracking-tight text-white">Globalpay AI</span>
         </a>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={() => setSearchOpen((open) => !open)} aria-label={searchOpen ? 'Close search' : 'Open search'} aria-expanded={searchOpen} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#151C2C] text-slate-200 transition hover:border-indigo-400/60 hover:text-indigo-200">
