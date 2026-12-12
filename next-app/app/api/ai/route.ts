@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminAuth, adminDb } from "../../../../lib/firebase-admin";
-import { buildStudioSystemPrompt, getNvidiaModel } from "../../../../lib/studio-ai";
+import { adminAuth, adminDb } from "../../../lib/firebase-admin";
+import { buildStudioSystemPrompt, getNvidiaModel } from "../../../lib/studio-ai";
 export const runtime = "nodejs";
 const validRoles = new Set(["user","assistant"]);
 export async function POST(req: NextRequest) {
