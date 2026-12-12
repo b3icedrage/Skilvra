@@ -4,7 +4,7 @@ export type DatasetProfile = {
   rows: number;
   columns: string[];
   preview: string[][];
-  numeric: Array<{ column: string; count: number; min: number; max: number; average: number }>;
+  numeric: Array<{ column: string; count: number; min: number; max: number; average: number; samples: number[] }>;
   notes: string[];
 };
 
@@ -65,6 +65,7 @@ export function profileDataset(fileName: string, input: string): DatasetProfile 
       min: values.reduce((minimum, value) => Math.min(minimum, value), Number.POSITIVE_INFINITY),
       max: values.reduce((maximum, value) => Math.max(maximum, value), Number.NEGATIVE_INFINITY),
       average: values.reduce((sum, value) => sum + value, 0) / values.length,
+      samples: values.slice(0, 16),
     };
   }).filter((item): item is NonNullable<typeof item> => item !== null);
 
