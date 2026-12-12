@@ -1,26 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/services/:slug",
-      "destination": "/api/dispatch?path=service-page&slug=:slug"
-    },
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/dispatch?path=sitemap"
-    },
-    {
       "source": "/api/:path*",
       "destination": "/api/dispatch?path=:path*"
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/cron/expire-deliverables",
-      "schedule": "0 0 * * *"
-    },
-    {
-      "path": "/api/cron/weekly-seller-withdrawals",
-      "schedule": "5 13 * * 5"
     }
   ]
 }

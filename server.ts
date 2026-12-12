@@ -3,144 +3,108 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
-import { adminDb, FirebaseRequestAuthError, verifyFirebaseRequest } from './server/firebase-admin.js';
-import {
-  SUBSCRIPTION_PLANS,
-  type WhopPlanId,
-} from './src/utils/marketplace';
-import {
-  createWhopSubscriptionCheckout,
-  isWhopLiveConfigured,
-  performWhopMembershipAction,
-  verifyWhopWebhookSignature,
-  type WhopCheckoutSession,
-} from './server/whop';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const checkoutSessions = new Map<string, WhopCheckoutSession>();
-const webhookEventsLog: Array<{ id: string; type: string; receivedAt: string }> = [];
+type ChatMessage = { role: 'user' | 'assistant'; content: string };
+const requestWindows = new Map<string, { startedAt: number; count: number }>();
+
+function allowRequest(key: string): boolean {
+  const now = Date.now();
+  const current = requestWindows.get(key);
+  if (!current || now - current.startedAt >= 60_000) {
+    requestWindows.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (current.count >= 20) return false;
+  current.count += 1;
+  return true;
+}
 
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
 
-  // Webhook endpoint needs raw body before express.json()
-  app.post(
-    '/api/whop/webhooks',
-    express.raw({ type: 'application/json' }),
-    (req, res) => {
-      const secret = process.env.WHOP_WEBHOOK_SECRET?.trim() ?? '';
-      const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
-      const webhookId = String(req.header('webhook-id') ?? '');
-      const webhookTimestamp = String(req.header('webhook-timestamp') ?? '');
-      const webhookSignature = String(req.header('webhook-signature') ?? '');
-
-      const verification = verifyWhopWebhookSignature(
-        rawBody,
-        { webhookId, webhookTimestamp, webhookSignature },
-        secret
-      );
-
-      if (!verification.valid) {
-        res.status(401).json({ error: verification.reason ?? 'Invalid webhook signature' });
-        return;
-      }
-
-      try {
-        const parsed = JSON.parse(rawBody) as { type?: string; data?: { id?: string } };
-        webhookEventsLog.unshift({
-          id: webhookId,
-          type: String(parsed.type ?? 'unknown'),
-          receivedAt: new Date().toISOString(),
-        });
-        if (webhookEventsLog.length > 25) webhookEventsLog.pop();
-        res.status(200).json({ received: true });
-      } catch {
-        res.status(400).json({ error: 'Malformed JSON payload' });
-      }
-    }
-  );
-
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '256kb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
-      whopLiveConfigured: isWhopLiveConfigured(),
+      product: 'Skilvra AI',
+      aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
     });
   });
 
-  app.get('/api/whop/config', (_req, res) => {
-    res.json({
-      mode: isWhopLiveConfigured() ? 'live' : 'sandbox',
-      plans: Object.values(SUBSCRIPTION_PLANS),
-    });
-  });
-
-  app.post('/api/whop/checkout', (_req, res) => {
-    res.status(410).json({
-      error: 'This checkout route is retired. Create a booking and approve payment after delivery.',
-    });
-  });
-
-  app.post('/api/whop/checkout/:checkoutId/confirm', (_req, res) => {
-    res.status(410).json({
-      error: 'Manual checkout confirmation is disabled. A Whop payment ID is required and must be verified server-side.',
-    });
-  });
-
-  app.post('/api/whop/subscriptions/checkout', async (req, res) => {
-    try {
-      const user = await verifyFirebaseRequest(req);
-      const body = req.body as Record<string, unknown>;
-      const planId: WhopPlanId =
-        body.planId === 'pro' || body.planId === 'studio' || body.planId === 'starter' ? body.planId : 'starter';
-      const userId = user.uid;
-
-      const appUrl = process.env.APP_URL?.trim() || `${req.protocol}://${req.get('host')}`;
-      const session = await createWhopSubscriptionCheckout({
-        planId,
-        userId,
-        redirectUrl: appUrl,
+  app.post('/api/ai/chat', async (req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error: 'AI is not connected yet. Add GEMINI_API_KEY to the server environment to enable AI responses.',
       });
-
-      checkoutSessions.set(session.checkoutId, session);
-      res.status(201).json(session);
-    } catch (err) {
-      const status = err instanceof FirebaseRequestAuthError ? err.statusCode : 500;
-      res.status(status).json({
-        error: err instanceof Error ? err.message : 'Unable to initialize subscription checkout',
-      });
+      return;
     }
-  });
 
-  app.post('/api/whop/subscriptions/:membershipId/action', async (req, res) => {
+    const clientKey = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!allowRequest(clientKey)) {
+      res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' });
+      return;
+    }
+
+    const body = req.body as { messages?: ChatMessage[]; system?: string };
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
+    if (
+      messages.length === 0 ||
+      messages.some(message =>
+        !message ||
+        !['user', 'assistant'].includes(message.role) ||
+        typeof message.content !== 'string' ||
+        message.content.length > 18_000
+      )
+    ) {
+      res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
+      return;
+    }
+
     try {
-      const user = await verifyFirebaseRequest(req);
-      const membershipId = req.params.membershipId?.trim();
-      const action = (req.body as { action?: unknown })?.action;
-      if (!membershipId || (action !== 'cancel' && action !== 'pause' && action !== 'resume')) {
-        res.status(400).json({ error: 'Invalid membership action' });
+      const upstream = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(apiKey),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: String(body.system || 'You are Skilvra AI.').slice(0, 22_000) }],
+            },
+            contents: messages.map(message => ({
+              role: message.role === 'assistant' ? 'model' : 'user',
+              parts: [{ text: message.content }],
+            })),
+            generationConfig: { temperature: 0.7, maxOutputTokens: 1800 },
+          }),
+        }
+      );
+
+      const result = await upstream.json() as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        error?: { message?: string };
+      };
+
+      if (!upstream.ok) {
+        res.status(502).json({ error: result.error?.message || 'The AI provider could not complete the request.' });
         return;
       }
 
-      const subscription = await adminDb().collection('subscriptions').doc(user.uid).get();
-      if (!subscription.exists || subscription.data()?.whopMembershipId !== membershipId) {
-        res.status(403).json({ error: 'This membership does not belong to your account.' });
+      const answer = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
+      if (!answer) {
+        res.status(502).json({ error: 'The AI provider returned an empty response.' });
         return;
       }
-      const result = await performWhopMembershipAction(membershipId, action);
-      res.json({
-        membershipId,
-        status: result.status,
-        syncedWithWhopApi: result.syncedWithWhopApi,
-      });
-    } catch (err) {
-      const status = err instanceof FirebaseRequestAuthError ? err.statusCode : 500;
-      res.status(status).json({
-        error: err instanceof Error ? err.message : 'Failed to update subscription',
+      res.json({ text: answer });
+    } catch (error) {
+      res.status(502).json({
+        error: error instanceof Error ? error.message : 'The AI request failed.',
       });
     }
   });
@@ -160,7 +124,7 @@ async function startServer() {
   }
 
   app.listen(port, '0.0.0.0', () => {
-    console.log(`Guildwork server listening on http://0.0.0.0:${port}`);
+    console.log(`Skilvra AI server listening on http://0.0.0.0:${port}`);
   });
 }
 

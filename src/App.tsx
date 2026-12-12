@@ -1,1139 +1,173 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  auth,
-  addDoc,
-  collection,
-  db,
-  deleteDoc,
-  doc,
-  getDoc,
-  googleProvider,
-  handleFirestoreError,
-  onAuthStateChanged,
-  onSnapshot,
-  OperationType,
-  or,
-  query,
-  serverTimestamp,
-  Timestamp,
-  setDoc,
-  signInWithPopup,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile,
-  sendEmailVerification,
-  signOut,
-  updateDoc,
-  where,
-  type User,
-} from './firebase';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { Header, type ActiveTab } from './components/Header';
-import { FixedBottomNav, type MobileNavTab } from './components/FixedBottomNav';
-import { SignInModal } from './components/SignInModal';
-import { type ReviewFeedItem } from './components/ReviewsHomeView';
-import { DiscoveryFeed } from './components/DiscoveryFeed';
-import { ProviderDashboard } from './components/ProviderDashboard';
-import { AccountDrawer } from './components/AccountDrawer';
-import { LegalPolicyView } from './components/LegalPolicyView';
-import { ProfileOnboardingView } from './components/ProfileOnboardingView';
-import { ProviderDetailModal } from './components/ProviderDetailModal';
-import { BookingsView } from './components/BookingsView';
-import { SubscriptionsView } from './components/SubscriptionsView';
-import { NotificationsView, type AppNotification } from './components/NotificationsView';
-import { RequestsView, type BuyerRequest, type BuyerRequestOffer } from './components/RequestsView';
-import { MarketplaceOperations } from './components/MarketplaceOperations';
-import { applyPageSeo } from './utils/seo';
-import { INITIAL_DEMO_BOOKINGS, SEED_PROVIDERS } from './data/seedProviders';
-import {
-  filterAndSortProviders,
-  SUBSCRIPTION_PLANS,
-  type BookingStatus,
-  type DirectoryFilters,
-  type ProviderProfile,
-  type ServiceBooking,
-  type ServiceCategory,
-  type ServiceMode,
-  type SubscriptionStatus,
-  type WhopPlanId,
-  type WhopSubscription,
-} from './utils/marketplace';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUp, BarChart3, BriefcaseBusiness, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, Settings2, Sparkles, Workflow, X, Zap } from 'lucide-react';
 
-interface PreviewUser {
-  uid: string;
-  displayName: string;
-  email: string;
-  isPreview: true;
-}
-
-const DEFAULT_SUBSCRIPTION: WhopSubscription = {
-  userId: 'guest',
-  planId: 'starter',
-  whopMembershipId: 'mem_whop_starter',
-  status: 'active',
-  monthlyPriceCents: 0,
-  currentPeriodEnd: '2027-01-03',
+type Tool = 'assistant' | 'business' | 'creative' | 'automation' | 'data' | 'career';
+type Msg = { role: 'user' | 'assistant'; content: string };
+type ToolInfo = { id: Tool; title: string; subtitle: string; description: string; icon: typeof Sparkles; image: string; accent: string };
+const tools: ToolInfo[] = [
+  { id: 'assistant', title: 'AI Assistant', subtitle: 'Think, research and solve', description: 'A helpful partner for questions, planning, explanations and everyday problem-solving.', icon: MessageSquare, image: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1000&q=85', accent: 'from-violet-500/70' },
+  { id: 'business', title: 'Business Studio', subtitle: 'Turn ideas into action', description: 'Shape business ideas, build launch plans, budgets, brands and marketing strategies.', icon: BriefcaseBusiness, image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1000&q=85', accent: 'from-blue-500/70' },
+  { id: 'creative', title: 'Creative Studio', subtitle: 'Make something brilliant', description: 'Create social content, campaigns, presentations, documents and fresh ideas.', icon: Palette, image: 'https://images.unsplash.com/photo-1558655146-9f40138edfeb?auto=format&fit=crop&w=1000&q=85', accent: 'from-fuchsia-500/70' },
+  { id: 'automation', title: 'Automation Studio', subtitle: 'Make busywork disappear', description: 'Design workflows with triggers, steps, conditions and connected tools.', icon: Workflow, image: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1000&q=85', accent: 'from-cyan-500/70' },
+  { id: 'data', title: 'Data Studio', subtitle: 'Find the story in your data', description: 'Explore files, spot patterns, explain numbers and create clear reports.', icon: BarChart3, image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1000&q=85', accent: 'from-emerald-500/70' },
+  { id: 'career', title: 'Learning & Career', subtitle: 'Grow your next opportunity', description: 'Learn skills, improve your CV, prepare for interviews and study smarter.', icon: GraduationCap, image: 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1000&q=85', accent: 'from-amber-500/70' },
+];
+const ideas: Record<Tool, string[]> = {
+  assistant: ['Help me plan my week', 'Explain a difficult topic simply', 'Research an idea and summarize it', 'Help me make a tough decision'],
+  business: ['Build a business plan for my idea', 'Create a simple launch strategy', 'Help me price my product', 'Plan a month of marketing'],
+  creative: ['Write a launch announcement', 'Create a 7-day social media plan', 'Draft a professional presentation', 'Give me 10 brand name ideas'],
+  automation: ['Design a workflow for new customer enquiries', 'Automate my weekly reporting process', 'Create a task follow-up workflow', 'Map a content publishing workflow'],
+  data: ['What insights can I find in my data?', 'Summarize this spreadsheet', 'Find unusual patterns in these numbers', 'Turn my data into a clear report'],
+  career: ['Improve my CV for a job application', 'Prepare me for an interview', 'Build a 30-day learning plan', 'Help me choose a career direction'],
+};
+const systemPrompts: Record<Tool, string> = {
+  assistant: 'You are Skilvra AI Assistant. Help with research, explanations, planning and practical problem solving. Be clear, useful and honest about uncertainty.',
+  business: 'You are Skilvra Business Studio. Help people validate ideas, create realistic business plans, budgets, pricing, brands and marketing plans. Be practical and do not promise guaranteed income.',
+  creative: 'You are Skilvra Creative Studio. Create polished marketing copy, social posts, emails, documents, presentations and original ideas. Ask only for essential missing details.',
+  automation: 'You are Skilvra Automation Architect. Design practical workflows with triggers, actions, conditions and integrations. Clearly distinguish a proposed workflow from one that has actually been connected or executed.',
+  data: 'You are Skilvra Data Studio. Analyse the user-provided data carefully, show calculations where useful, explain findings and limitations, and never invent data.',
+  career: 'You are Skilvra Learning and Career Coach. Help users learn, study, improve CVs and prepare for interviews. Be encouraging, accurate and practical.',
 };
 
-function MarketplaceApp() {
-  const getInitialTab = (): ActiveTab => window.location.pathname === '/online-services' ? 'onlineServices' : window.location.pathname === '/local-services' ? 'localServices' : window.location.pathname === '/explore' ? 'directory' : window.location.pathname === '/terms' || window.location.pathname === '/refund-policy' ? 'legal' : window.location.pathname === '/admin' ? 'admin' : window.location.pathname === '/requests' ? 'requests' : 'home';
-  const [activeTab, setActiveTab] = useState<ActiveTab>(getInitialTab);
-  const [authReady, setAuthReady] = useState(false);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [previewUser, setPreviewUser] = useState<PreviewUser | null>(null);
-  const [signInModalOpen, setSignInModalOpen] = useState(false);
-  const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [userRole, setUserRole] = useState<'buyer' | 'seller'>('buyer');
-
-  const [firestoreProviders, setFirestoreProviders] = useState<ProviderProfile[]>([]);
-  const [previewProviders, setPreviewProviders] = useState<ProviderProfile[]>([]);
-  const [selectedProvider, setSelectedProvider] = useState<ProviderProfile | null>(null);
-
-  const [bookings, setBookings] = useState<ServiceBooking[]>(INITIAL_DEMO_BOOKINGS);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [buyerRequests, setBuyerRequests] = useState<BuyerRequest[]>([]);
-  const [requestOffers, setRequestOffers] = useState<BuyerRequestOffer[]>([]);
-  const [reviews, setReviews] = useState<ReviewFeedItem[]>([]);
-  const [subscription, setSubscription] = useState<WhopSubscription>(DEFAULT_SUBSCRIPTION);
-  const [whopLiveConfigured, setWhopLiveConfigured] = useState(false);
-  const [firstTimeOnboarding, setFirstTimeOnboarding] = useState(false);
-  const pendingSignupName = useRef('');
-
-  const [filters, setFilters] = useState<DirectoryFilters>({
-    query: '',
-    serviceMode: 'all',
-    category: 'All',
-    maxRate: 500,
-    sortBy: 'recommended',
-  });
-
-  useEffect(() => {
-    if (selectedProvider) {
-      applyPageSeo({
-        title: `${selectedProvider.headline} | ${selectedProvider.fullName} | Skilvra`,
-        description: selectedProvider.bio.slice(0, 160),
-      });
-      return;
-    }
-    if (activeTab === 'home' || activeTab === 'directory' || activeTab === 'onlineServices' || activeTab === 'localServices') {
-      applyPageSeo({
-        title: activeTab === 'home' ? 'Reviews | Skilvra' : activeTab === 'onlineServices' ? 'Find Online Services | Skilvra' : activeTab === 'localServices' ? 'Find Local Services | Skilvra' : 'Explore Services | Skilvra',
-        description: activeTab === 'home' ? 'Read customer reviews and discover trusted professionals on Skilvra.' : activeTab === 'onlineServices' ? 'Hire skilled professionals for online services worldwide on Skilvra.' : activeTab === 'localServices' ? 'Find trusted local and in-person professionals on Skilvra.' : 'Explore trusted professionals for online and local services on Skilvra.',
-      });
-    } else {
-      applyPageSeo({
-        title: `${activeTab[0].toUpperCase()}${activeTab.slice(1)} | Skilvra`,
-        description: 'Manage your Skilvra marketplace account and services.',
-      });
-    }
-  }, [activeTab, selectedProvider]);
-
-  useEffect(() => {
-    const syncRoute = () => {
-      const path = window.location.pathname;
-      setActiveTab(path === '/online-services' ? 'onlineServices' : path === '/local-services' ? 'localServices' : path === '/explore' ? 'directory' : path === '/terms' || path === '/refund-policy' ? 'legal' : path === '/admin' ? 'admin' : path === '/requests' ? 'requests' : 'home');
-    };
-    window.addEventListener('popstate', syncRoute);
-    return () => window.removeEventListener('popstate', syncRoute);
-  }, []);
-
-  // Public listing metadata is updated here; server-rendered route metadata is a separate migration.
-  // Check server Whop health/config
-  useEffect(() => {
-    fetch('/api/whop/config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { mode?: string } | null) => {
-        if (data?.mode === 'live') {
-          setWhopLiveConfigured(true);
-        }
-      })
-      .catch(() => {
-        // ignore startup check network issue
-      });
-  }, []);
-
-  // Listen to Firebase Auth state
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-      if (!user) {
-        setIsAdmin(false);
-        setUserRole('buyer');
-        setFirstTimeOnboarding(false);
-        if (activeTab === 'profile' || activeTab === 'payouts') setActiveTab('home');
-      }
-
-      if (user) {
-        setPreviewUser(null);
-        // Ensure private /users/{uid} record exists and check onboardingCompleted
-        const userRef = doc(db, 'users', user.uid);
-        try {
-          const snap = await getDoc(userRef);
-          if (!snap.exists()) {
-            await setDoc(userRef, {
-              uid: user.uid,
-              email: user.email ?? '',
-              displayName: pendingSignupName.current || user.displayName || 'Member',
-              photoURL: user.photoURL ?? '',
-              onboardingCompleted: false,
-              role: 'member',
-              activeMode: 'buyer',
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            setIsAdmin(false);
-            setUserRole('buyer');
-            setFirstTimeOnboarding(false);
-            setActiveTab('home');
-          } else {
-            const data = snap.data() as { onboardingCompleted?: boolean; role?: string; activeMode?: string; isAdmin?: boolean };
-            // Migrate older buyer/seller accounts into one member identity.
-            const activeMode = data.activeMode === 'seller' || (!data.activeMode && data.role === 'seller') ? 'seller' : 'buyer';
-            setUserRole(activeMode);
-            if (data.role !== 'member' || data.activeMode !== activeMode) {
-              await updateDoc(userRef, { role: 'member', activeMode, updatedAt: serverTimestamp() });
-            }
-            setIsAdmin(data.isAdmin === true);
-            setFirstTimeOnboarding(false);
-          }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.GET, `users/${user.uid}`);
-        }
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Subscribe to public active Firestore providers
-  useEffect(() => {
-    const providersQuery = isAdmin
-      ? collection(db, 'providers')
-      : query(collection(db, 'providers'), where('isActive', '==', true));
-    const unsub = onSnapshot(
-      providersQuery,
-      (snapshot) => {
-        const loaded: ProviderProfile[] = [];
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          loaded.push({
-            id: docSnap.id,
-            ownerId: String(d.ownerId ?? docSnap.id),
-            fullName: String(d.fullName ?? ''),
-            headline: String(d.headline ?? ''),
-            bio: String(d.bio ?? ''),
-            category: d.category as ServiceCategory,
-            serviceMode: d.serviceMode as ServiceMode,
-            location: String(d.location ?? ''),
-            locationLat: typeof d.locationLat === 'number' ? d.locationLat : undefined,
-            locationLng: typeof d.locationLng === 'number' ? d.locationLng : undefined,
-            hourlyRate: Number(d.hourlyRate ?? 0),
-            skills: Array.isArray(d.skills) ? d.skills.map(String) : [],
-            availability: String(d.availability ?? ''),
-            avatarUrl: typeof d.avatarUrl === 'string' ? d.avatarUrl : undefined,
-            whopPlanTier: (d.whopPlanTier as WhopPlanId) ?? 'starter',
-            completedBookings: Number(d.completedBookings ?? 0),
-            rating: typeof d.rating === 'number' && Number.isFinite(d.rating) ? d.rating : 0,
-            ratingCount: typeof d.ratingCount === 'number' && Number.isFinite(d.ratingCount) ? d.ratingCount : 0,
-            isVerified: d.isVerified === true,
-            averageResponseHours: typeof d.averageResponseHours === 'number' ? d.averageResponseHours : undefined,
-            isActive: Boolean(d.isActive),
-          });
-        });
-        setFirestoreProviders(loaded);
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'providers');
-      }
-    );
-    return () => unsub();
-  }, [isAdmin]);
-
-  // Public customer reviews power the home feed. Only real Firestore review records are shown.
-  useEffect(() => {
-    const reviewsQuery = query(collection(db, 'reviews'));
-    const unsubscribe = onSnapshot(reviewsQuery, (snapshot) => {
-      const items: ReviewFeedItem[] = [];
-      snapshot.forEach((reviewDoc) => {
-        const d = reviewDoc.data();
-        const rating = Number(d.rating ?? 0);
-        const comment = String(d.comment ?? d.review ?? d.text ?? '').trim();
-        if (!comment || rating < 1 || rating > 5) return;
-        items.push({
-          id: reviewDoc.id,
-          reviewerName: String(d.reviewerName ?? d.clientName ?? 'Skilvra customer'),
-          providerName: String(d.providerName ?? d.sellerName ?? 'Service provider'),
-          providerHeadline: String(d.providerHeadline ?? d.serviceName ?? ''),
-          rating,
-          comment,
-          createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? '',
-          reviewerAvatar: typeof d.reviewerAvatar === 'string' ? d.reviewerAvatar : undefined,
-          providerAvatar: typeof d.providerAvatar === 'string' ? d.providerAvatar : undefined,
-        });
-      });
-      items.sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
-      setReviews(items);
-    }, (error) => {
-      console.warn('Customer reviews could not be loaded.', error);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Subscribe to signed-in user's bookings and subscription
-  useEffect(() => {
-    if (!authReady || !firebaseUser) return;
-
-    const bookingsQuery = isAdmin
-      ? collection(db, 'bookings')
-      : query(collection(db, 'bookings'), or(
-          where('clientId', '==', firebaseUser.uid),
-          where('providerOwnerId', '==', firebaseUser.uid)
-        ));
-    const unsubBookings = onSnapshot(
-      bookingsQuery,
-      (snapshot) => {
-        const list: ServiceBooking[] = [];
-        snapshot.forEach((docSnap) => {
-          const d = docSnap.data();
-          list.push({
-            id: docSnap.id,
-            clientId: String(d.clientId ?? ''),
-            clientName: String(d.clientName ?? ''),
-            clientEmail: String(d.clientEmail ?? ''),
-            providerId: String(d.providerId ?? ''),
-            providerOwnerId: String(d.providerOwnerId ?? ''),
-            providerName: String(d.providerName ?? ''),
-            serviceMode: d.serviceMode === 'physical' ? 'physical' : 'online',
-            scheduledDate: String(d.scheduledDate ?? ''),
-            timeSlot: String(d.timeSlot ?? ''),
-            durationHours: Number(d.durationHours ?? 1),
-            taskSummary: String(d.taskSummary ?? ''),
-            locationDetail: String(d.locationDetail ?? ''),
-            subtotalCents: Number(d.subtotalCents ?? 0),
-            platformFeeCents: Number(d.platformFeeCents ?? 0),
-            totalCents: Number(d.totalCents ?? 0),
-            whopCheckoutId: String(d.whopCheckoutId ?? ''),
-            paymentStatus: (d.paymentStatus as ServiceBooking['paymentStatus']) ?? 'paid',
-            status: (d.status as BookingStatus) ?? 'confirmed',
-            createdAtIso: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
-            deliverablesExpireAtIso: d.deliverablesExpireAt?.toDate?.()?.toISOString?.(),
-            payoutStatus: d.payoutStatus as ServiceBooking['payoutStatus'],
-            whopPaymentId: typeof d.whopPaymentId === 'string' ? d.whopPaymentId : undefined,
-          });
-        });
-        setBookings((prev) => {
-          const seedOrLocal = prev.filter((b) => b.providerId.startsWith('seed_'));
-          return [...list, ...seedOrLocal];
-        });
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'bookings');
-      }
-    );
-
-    const notificationsQuery = query(
-      collection(db, 'notifications'),
-      where('recipientId', '==', firebaseUser.uid)
-    );
-    const requestsQuery = query(collection(db, 'buyerRequests'), where('status', '==', 'open'));
-    const unsubRequests = onSnapshot(requestsQuery, (snapshot) => {
-      const items: BuyerRequest[] = [];
-      snapshot.forEach((requestDoc) => { const d = requestDoc.data(); items.push({ id: requestDoc.id, buyerId: String(d.buyerId ?? ''), buyerName: String(d.buyerName ?? 'Buyer'), title: String(d.title ?? ''), description: String(d.description ?? ''), category: String(d.category ?? 'Other'), serviceMode: d.serviceMode === 'online' || d.serviceMode === 'physical' ? d.serviceMode : 'both', budgetCents: typeof d.budgetCents === 'number' ? d.budgetCents : undefined, status: 'open', createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); });
-      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)); setBuyerRequests(items);
-    }, (err) => handleFirestoreError(err, OperationType.LIST, 'buyerRequests'));
-    const offersQuery = query(collection(db, 'buyerRequestOffers'), or(where('buyerId', '==', firebaseUser.uid), where('sellerId', '==', firebaseUser.uid)));
-    const unsubOffers = onSnapshot(offersQuery, (snapshot) => {
-      const items: BuyerRequestOffer[] = [];
-      snapshot.forEach((offerDoc) => { const d = offerDoc.data(); items.push({ id: offerDoc.id, requestId: String(d.requestId ?? ''), buyerId: String(d.buyerId ?? ''), sellerId: String(d.sellerId ?? ''), sellerName: String(d.sellerName ?? 'Professional'), message: String(d.message ?? ''), priceCents: typeof d.priceCents === 'number' ? d.priceCents : undefined, createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString() }); }); setRequestOffers(items);
-    }, (err) => handleFirestoreError(err, OperationType.LIST, 'buyerRequestOffers'));
-
-    const unsubNotifications = onSnapshot(
-      notificationsQuery,
-      (snapshot) => {
-        const items: AppNotification[] = [];
-        snapshot.forEach((notificationDoc) => {
-          const d = notificationDoc.data();
-          items.push({
-            id: notificationDoc.id,
-            bookingId: String(d.bookingId ?? ''),
-            type: String(d.type ?? 'booking_request'),
-            title: String(d.title ?? 'Update'),
-            message: String(d.message ?? ''),
-            read: Boolean(d.read),
-            createdAt: d.createdAt?.toDate?.()?.toISOString?.() ?? new Date().toISOString(),
-          });
-        });
-        items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        setNotifications(items);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'notifications')
-    );
-
-    const subRef = doc(db, 'subscriptions', firebaseUser.uid);
-    const unsubSubscription = onSnapshot(
-      subRef,
-      (docSnap) => {
-        if (docSnap.exists()) {
-          const d = docSnap.data();
-          setSubscription({
-            userId: firebaseUser.uid,
-            planId: (d.planId as WhopPlanId) ?? 'starter',
-            whopMembershipId: String(d.whopMembershipId ?? 'mem_whop_starter'),
-            whopCheckoutId: typeof d.whopCheckoutId === 'string' ? d.whopCheckoutId : undefined,
-            status: (d.status as SubscriptionStatus) ?? 'active',
-            monthlyPriceCents: Number(d.monthlyPriceCents ?? 0),
-            currentPeriodEnd: String(d.currentPeriodEnd ?? '2027-01-03'),
-          });
-        } else {
-          setSubscription({
-            ...DEFAULT_SUBSCRIPTION,
-            userId: firebaseUser.uid,
-          });
-        }
-      },
-      (err) => {
-        handleFirestoreError(err, OperationType.GET, `subscriptions/${firebaseUser.uid}`);
-      }
-    );
-
-    return () => {
-      unsubBookings();
-      unsubNotifications();
-      unsubRequests();
-      unsubOffers();
-      unsubSubscription();
-    };
-  }, [authReady, firebaseUser, isAdmin]);
-
-  const activeUserId = firebaseUser?.uid ?? previewUser?.uid ?? 'demo_user';
-  const activeUserName =
-    firebaseUser?.displayName ?? previewUser?.displayName ?? 'Preview Member';
-  const isSignedIn = Boolean(firebaseUser || previewUser);
-
-  const allProviders = useMemo(() => {
-    const mergedMap = new Map<string, ProviderProfile>();
-    for (const seed of SEED_PROVIDERS) {
-      mergedMap.set(seed.id, seed);
-    }
-    for (const preview of previewProviders) {
-      mergedMap.set(preview.id, preview);
-    }
-    for (const live of firestoreProviders) {
-      mergedMap.set(live.id, live);
-    }
-    return Array.from(mergedMap.values());
-  }, [firestoreProviders, previewProviders]);
-
-  // Open a provider modal when a visitor follows a server-rendered public service page.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    const providerId = url.searchParams.get('provider');
-    if (!providerId) return;
-    const provider = allProviders.find((item) => item.id === providerId);
-    if (!provider) return;
-    setSelectedProvider(provider);
-    url.searchParams.delete('provider');
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
-  }, [allProviders]);
-
-  const filteredProviders = useMemo(
-    () => filterAndSortProviders(allProviders, filters),
-    [allProviders, filters]
-  );
-
-  const currentUserProfile = useMemo(
-    () => allProviders.find((p) => p.ownerId === activeUserId) ?? null,
-    [allProviders, activeUserId]
-  );
-
-  const handleActiveModeChange = async (mode: 'buyer' | 'seller') => {
-    if (firebaseUser) {
-      await updateDoc(doc(db, 'users', firebaseUser.uid), {
-        activeMode: mode,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    setUserRole(mode);
-  };
-
-  const handleGoogleSignIn = async () => {
-    pendingSignupName.current = '';
-    await signInWithPopup(auth, googleProvider);
-  };
-
-  const handleEmailSignIn = async (details: { email: string; password: string }) => {
-    pendingSignupName.current = '';
-    await signInWithEmailAndPassword(auth, details.email, details.password);
-  };
-
-  const handleEmailSignUp = async (details: { fullName: string; email: string; password: string }) => {
-    pendingSignupName.current = details.fullName;
-    const credential = await createUserWithEmailAndPassword(auth, details.email, details.password);
-    await updateProfile(credential.user, { displayName: details.fullName });
-    await sendEmailVerification(credential.user);
-    window.alert('We sent a verification link to your email. Verify it, then sign back in to publish service posts and book services.');
-    setFirstTimeOnboarding(false);
-    setActiveTab('home');
-  };
-
-  const handleDemoSignIn = (fullName: string, role: 'buyer' | 'seller') => {
-    const uid = `preview_${fullName.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 24)}`;
-    setPreviewUser({
-      uid,
-      displayName: fullName,
-      email: `${uid}@preview.local`,
-      isPreview: true,
-    });
-    setSubscription((prev) => ({ ...prev, userId: uid }));
-    setFirstTimeOnboarding(false);
-    setActiveTab('directory');
-  };
-
-  const handleSignOut = async () => {
-    if (firebaseUser) {
-      await signOut(auth);
-    }
-    setPreviewUser(null);
-    setIsAdmin(false);
-    setAccountDrawerOpen(false);
-    setFirstTimeOnboarding(false);
-    setSubscription(DEFAULT_SUBSCRIPTION);
-    setActiveTab('home');
-  };
-
-  const handleNavigate = (tab: ActiveTab) => {
-    if ((tab === 'profile' || tab === 'payouts' || tab === 'requests') && !isSignedIn) {
-      setSignInModalOpen(true);
-      return;
-    }
-    
-    const route = tab === 'onlineServices' ? '/online-services' : tab === 'localServices' ? '/local-services' : tab === 'directory' ? '/explore' : tab === 'requests' ? '/requests' : tab === 'legal' ? '/terms' : tab === 'admin' ? '/admin' : '/';
-    if (window.location.pathname !== route) window.history.pushState({}, '', route);
-    setActiveTab(tab);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  };
-
-  const handleCreateBuyerRequest = async (request: Omit<BuyerRequest, 'id' | 'createdAt' | 'status'>) => {
-    if (!firebaseUser) throw new Error('Sign in to post a buyer request.');
-    await addDoc(collection(db, 'buyerRequests'), { ...request, status: 'open', createdAt: serverTimestamp() });
-  };
-
-  const handleSendRequestOffer = async (request: BuyerRequest, message: string, priceCents?: number) => {
-    if (!firebaseUser) throw new Error('Sign in to send an offer.');
-    await addDoc(collection(db, 'buyerRequestOffers'), { requestId: request.id, buyerId: request.buyerId, sellerId: firebaseUser.uid, sellerName: activeUserName, message, ...(priceCents ? { priceCents } : {}), createdAt: serverTimestamp() });
-  };
-
-  const handleOpenServices = (mode: 'online' | 'physical') => {
-    setFilters((prev) => ({ ...prev, serviceMode: mode, category: 'All', ...(mode === 'online' ? { location: '', userLat: undefined, userLng: undefined } : {}) }));
-    handleNavigate(mode === 'online' ? 'onlineServices' : 'localServices');
-  };
-
-  const handleSendVerificationEmail = async () => {
-    if (!firebaseUser) throw new Error('Please sign in before verifying your email.');
-    if (firebaseUser.emailVerified) return;
-    await sendEmailVerification(firebaseUser);
-  };
-
-  const handleRefreshEmailVerification = async () => {
-    if (!firebaseUser) throw new Error('Please sign in before checking verification.');
-    await firebaseUser.reload();
-    await firebaseUser.getIdToken(true);
-    setFirebaseUser(auth.currentUser);
-    if (!auth.currentUser?.emailVerified) {
-      throw new Error('Your email is not verified yet. Open the verification email and tap its link, then try again.');
-    }
-  };
-
-  const handleSaveProfile = async (profileData: {
-    fullName: string;
-    headline: string;
-    bio: string;
-    category: ServiceCategory;
-    serviceMode: ServiceMode;
-    location: string;
-    locationLat?: number;
-    locationLng?: number;
-    hourlyRate: number;
-    skills: string[];
-    availability: string;
-  }) => {
-    if (!firebaseUser) {
-      throw new Error('Sign in to publish or edit a service post.');
-    }
-    // Optional geolocation values are undefined until the user grants location access.
-    // Firestore rejects undefined fields, so persist coordinates only when they are finite numbers.
-    const { locationLat, locationLng, ...profileFields } = profileData;
-    const locationFields = {
-      ...(typeof locationLat === 'number' && Number.isFinite(locationLat) ? { locationLat } : {}),
-      ...(typeof locationLng === 'number' && Number.isFinite(locationLng) ? { locationLng } : {}),
-    };
-
-    if (firebaseUser) {
-      const providerRef = doc(db, 'providers', firebaseUser.uid);
-      const existingSnap = await getDoc(providerRef);
-      if (!existingSnap.exists()) {
-        try {
-          await setDoc(providerRef, {
-            id: firebaseUser.uid,
-            ownerId: firebaseUser.uid,
-            ...profileFields,
-            ...locationFields,
-            avatarUrl: firebaseUser.photoURL ?? '',
-            whopPlanTier: 'starter',
-            completedBookings: 0,
-            rating: 0,
-            ratingCount: 0,
-            isActive: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            displayName: profileData.fullName,
-            onboardingCompleted: true,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.WRITE, `providers/${firebaseUser.uid}`);
-        }
-      } else {
-        try {
-          await updateDoc(providerRef, {
-            ...profileFields,
-            ...locationFields,
-            isActive: true,
-            updatedAt: serverTimestamp(),
-          });
-          await updateDoc(doc(db, 'users', firebaseUser.uid), {
-            displayName: profileData.fullName,
-            onboardingCompleted: true,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `providers/${firebaseUser.uid}`);
-        }
-      }
-      try {
-        const token = await firebaseUser.getIdToken();
-        await fetch('/api/whop/subscriptions/sync-provider', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch (syncError) {
-        console.warn('Seller subscription tier will sync on the next profile refresh:', syncError);
-      }
-      setFirstTimeOnboarding(false);
-      return;
-    }
-
-    // Preview user profile creation
-    const newProfile: ProviderProfile = {
-      id: activeUserId,
-      ownerId: activeUserId,
-      ...profileData,
-      whopPlanTier: subscription.planId,
-      completedBookings: currentUserProfile?.completedBookings ?? 0,
-      rating: currentUserProfile?.rating ?? 0,
-      ratingCount: currentUserProfile?.ratingCount ?? 0,
-      isActive: true,
-    };
-    setPreviewProviders((prev) => {
-      const others = prev.filter((p) => p.id !== newProfile.id);
-      return [newProfile, ...others];
-    });
-    setFirstTimeOnboarding(false);
-  };
-
-  const handleConfirmBooking = async (booking: ServiceBooking) => {
-    if (firebaseUser && !booking.providerId.startsWith('seed_')) {
-      try {
-        await setDoc(doc(db, 'bookings', booking.id), {
-          id: booking.id,
-          clientId: firebaseUser.uid,
-          clientName: booking.clientName,
-          clientEmail: booking.clientEmail ?? firebaseUser.email ?? '',
-          providerId: booking.providerId,
-          providerOwnerId: booking.providerOwnerId,
-          providerName: booking.providerName,
-          serviceMode: booking.serviceMode,
-          scheduledDate: booking.scheduledDate,
-          timeSlot: booking.timeSlot,
-          durationHours: booking.durationHours,
-          taskSummary: booking.taskSummary,
-          locationDetail: booking.locationDetail,
-          subtotalCents: booking.subtotalCents,
-          platformFeeCents: booking.platformFeeCents,
-          totalCents: booking.totalCents,
-          whopCheckoutId: 'pending_payment',
-          paymentStatus: 'pending',
-          status: 'pending',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        try {
-          await setDoc(doc(db, 'notifications', `${booking.id}_new_request`), {
-            id: `${booking.id}_new_request`,
-            recipientId: booking.providerOwnerId,
-            bookingId: booking.id,
-            type: 'booking_request',
-            title: 'New service request',
-            message: `${booking.clientName} (${booking.clientEmail ?? firebaseUser.email ?? 'email not provided'}) requested: ${booking.taskSummary.slice(0, 100)}`.slice(0, 300),
-            read: false,
-            createdAt: serverTimestamp(),
-          });
-        } catch (notificationError) {
-          console.warn('Booking saved; notification write will retry after Firestore rules are published.', notificationError);
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `bookings/${booking.id}`);
-      }
-    } else {
-      setBookings((prev) => [booking, ...prev]);
-    }
-    setActiveTab('bookings');
-  };
-
-  // Verify buyer-approved delivery payments on the server after Whop redirects back.
-  useEffect(() => {
-    if (!authReady) return;
-    const params = new URLSearchParams(window.location.search);
-    const paymentId = params.get('payment_id') || params.get('payment');
-    const bookingId = params.get('booking_id');
-    if (!paymentId || !bookingId || !/^pay_[A-Za-z0-9]+$/.test(paymentId) || !/^bk_[A-Za-z0-9_-]+$/.test(bookingId)) return;
-    if (!firebaseUser) { setSignInModalOpen(true); return; }
-
-    const processingKey = `getrich1:whop-processing:${paymentId}`;
-    if (sessionStorage.getItem(processingKey) === '1') return;
-    sessionStorage.setItem(processingKey, '1');
-    void (async () => {
-      try {
-        const token = await firebaseUser.getIdToken();
-        const verifyRes = await fetch('/api/whop/verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ paymentId, bookingId }),
-        });
-        const result = await verifyRes.json().catch(() => ({})) as {
-          verified?: boolean; error?: string; pending?: boolean;
-          payout?: { status?: string; reason?: string };
-        };
-        if (verifyRes.status === 202 || result.pending) {
-          window.alert('Whop is still processing the payment. Refresh this page in a moment.');
-          return;
-        }
-        if (!verifyRes.ok || result.verified !== true) throw new Error(result.error || 'Whop could not verify this payment.');
-        params.delete('payment_id');
-        params.delete('payment');
-        params.delete('status');
-        params.delete('booking_id');
-        const cleanQuery = params.toString();
-        window.history.replaceState({}, '', window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '') + window.location.hash);
-        if (result.payout?.status === 'paid') {
-          window.alert('Payment verified. Whop has credited the seller account.');
-        } else if (result.payout?.status === 'not_ready') {
-          window.alert('Payment verified. Your files are unlocked. The seller needs to finish Whop payout verification before their transfer can be sent.');
-        } else {
-          window.alert('Payment verified. Seller transfer status: ' + (result.payout?.status || 'processing') + '.');
-        }
-      } catch (error) {
-        window.alert(error instanceof Error ? error.message : 'Payment verification failed. Contact support if your Whop receipt shows a completed payment.');
-      } finally {
-        sessionStorage.removeItem(processingKey);
-      }
-    })();
-  }, [authReady, firebaseUser]);
-
-  const handleSellerDelivered = async (bookingId: string, expiresAt: Date) => {
-    if (!firebaseUser) throw new Error('Sign in as the seller to submit work.');
-    const target = bookings.find((b) => b.id === bookingId);
-    if (!target || target.providerOwnerId !== firebaseUser.uid || target.status !== 'confirmed') {
-      throw new Error('Only the assigned seller can submit work for a confirmed booking.');
-    }
-    await updateDoc(doc(db, 'bookings', bookingId), {
-      status: 'delivered',
-      deliverablesExpireAt: Timestamp.fromDate(expiresAt),
-      updatedAt: serverTimestamp(),
-    });
-    const notificationId = `${bookingId}_delivered_${Date.now()}`;
-    try {
-      await setDoc(doc(db, 'notifications', notificationId), {
-        id: notificationId,
-        recipientId: target.clientId,
-        bookingId,
-        type: 'work_delivered',
-        title: 'Your work is ready',
-        message: `${target.providerName} submitted the work. Review it and approve payment to unlock your files.`,
-        read: false,
-        createdAt: serverTimestamp(),
-      });
-    } catch (notificationError) {
-      // Delivery is already recorded; a notification failure must not report
-      // the completed upload as failed or encourage a duplicate upload.
-      console.warn('Work was delivered, but the buyer notification could not be saved.', notificationError);
-    }
-  };
-
-  const handleRetryPayout = async (bookingId: string) => {
-    if (!firebaseUser) throw new Error('Sign in as the seller to retry payout.');
-    const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/nowpayments/payout/retry', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ bookingId }),
-    });
-    const result = await response.json().catch(() => ({})) as { status?: string; error?: string; reason?: string };
-    if (!response.ok) throw new Error(result.error || result.reason || 'Payout retry failed.');
-    if (result.status === 'paid') window.alert('NOWPayments confirmed the seller payout.');
-    else window.alert(result.reason || 'Payout status: ' + (result.status || 'processing'));
-  };
-
-  const handleApproveAndPay = async (bookingId: string, payCurrency: string) => {
-    if (!firebaseUser) {
-      setSignInModalOpen(true);
-      return;
-    }
-    const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/nowpayments/booking-checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ bookingId, payCurrency }),
-    });
-    const data = await response.json().catch(() => ({})) as { checkoutUrl?: string; error?: string };
-    if (!response.ok || !data.checkoutUrl) throw new Error(data.error || 'Could not start NOWPayments checkout.');
-    window.location.assign(data.checkoutUrl);
-  };
-
-  const handleUpdateBookingStatus = async (
-    bookingId: string,
-    nextStatus: BookingStatus
-  ) => {
-    const target = bookings.find((b) => b.id === bookingId);
-    if (firebaseUser && target && !target.providerId.startsWith('seed_')) {
-      if (nextStatus === 'completed' && (target.clientId !== firebaseUser.uid || target.status !== 'delivered' || target.paymentStatus !== 'paid')) {
-        throw new Error('Only the paying buyer can confirm a paid delivery that the seller has marked delivered.');
-      }
-      try {
-        await updateDoc(doc(db, 'bookings', bookingId), {
-          status: nextStatus,
-          ...(nextStatus === 'completed' ? { buyerConfirmedAt: serverTimestamp() } : {}),
-          updatedAt: serverTimestamp(),
-        });
-        if (target.clientId === firebaseUser.uid && nextStatus === 'completed') {
-          try {
-            const notificationId = bookingId + '_buyer_confirmed_' + Date.now();
-            await setDoc(doc(db, 'notifications', notificationId), {
-              id: notificationId,
-              recipientId: target.providerOwnerId,
-              bookingId,
-              type: 'payment_received',
-              title: 'Buyer confirmed completion',
-              message: 'The buyer confirmed the service was completed. Earnings are awaiting wallet-ledger release.',
-              read: false,
-              createdAt: serverTimestamp(),
-            });
-          } catch (notificationError) {
-            console.warn('Completion was recorded, but the seller notification could not be saved.', notificationError);
-          }
-        }
-        if (target.providerOwnerId === firebaseUser.uid && nextStatus === 'confirmed') {
-          try {
-            const notificationId = `${bookingId}_accepted_${Date.now()}`;
-            await setDoc(doc(db, 'notifications', notificationId), {
-              id: notificationId,
-              recipientId: target.clientId,
-              bookingId,
-              type: 'booking_accepted',
-              title: 'Your booking was accepted',
-              message: `${target.providerName} accepted your service request.`,
-              read: false,
-              createdAt: serverTimestamp(),
-            });
-          } catch (notificationError) {
-            console.warn('Booking accepted; notification write is pending Firestore rules publication.', notificationError);
-          }
-        }
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `bookings/${bookingId}`);
-      }
-    } else {
-      setBookings((prev) =>
-        prev.map((b) => (b.id === bookingId ? { ...b, status: nextStatus } : b))
-      );
-    }
-  };
-
-  const handleMarkNotificationRead = async (notificationId: string) => {
-    if (!firebaseUser) return;
-    try {
-      await updateDoc(doc(db, 'notifications', notificationId), { read: true });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `notifications/${notificationId}`);
-    }
-  };
-
-  const handleActivatePlan = async (params: {
-    planId: WhopPlanId;
-    whopMembershipId: string;
-    whopCheckoutId: string;
-  }) => {
-    if (!firebaseUser) throw new Error('Sign in to manage your subscription.');
-    if (params.planId !== 'starter') {
-      throw new Error('Paid plans are activated automatically after Whop verifies your payment. Please wait for the confirmation.');
-    }
-    const token = await firebaseUser.getIdToken();
-    const response = await fetch('/api/whop/subscriptions/starter', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({})) as { error?: string };
-      throw new Error(body.error ?? 'Could not activate Starter plan.');
-    }
-    setSubscription({
-      userId: firebaseUser.uid,
-      planId: 'starter',
-      whopMembershipId: `starter_${firebaseUser.uid}`,
-      whopCheckoutId: '',
-      status: 'active',
-      monthlyPriceCents: 0,
-      currentPeriodEnd: '2099-12-31T23:59:59.000Z',
-    });
-  };
-
-  const handleDeleteOwnService = async (providerId: string) => {
-    if (!firebaseUser || providerId !== firebaseUser.uid) throw new Error('You can only delete your own service.');
-    const confirmed = window.confirm('Delete your service listing? This cannot be undone.');
-    if (!confirmed) return;
-    await deleteDoc(doc(db, 'providers', providerId));
-    setSelectedProvider((current) => current?.id === providerId ? null : current);
-    setActiveTab('directory');
-  };
-
-  const handleSetProviderActive = async (providerId: string, active: boolean) => {
-    if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isActive: active, updatedAt: serverTimestamp() });
-  };
-
-  const handleSetProviderVerified = async (providerId: string, verified: boolean) => {
-    if (!firebaseUser || !isAdmin) throw new Error('Administrator access is required.');
-    await updateDoc(doc(db, 'providers', providerId), { isVerified: verified, updatedAt: serverTimestamp() });
-  };
-
-  const handleUpdateMembershipStatus = async (nextStatus: SubscriptionStatus) => {
-    // The server route has already synced the verified Whop membership status.
-    setSubscription((prev) => ({ ...prev, status: nextStatus }));
-  };
-
-  if (!authReady) {
-    return <div className="min-h-screen flex items-center justify-center bg-guild-950 text-guild-100">Loading Skilvra…</div>;
-  }
-
-  if (!firebaseUser) {
-    return (
-      <SignInModal
-        isOpen
-        onClose={() => {}}
-        onGoogleSignIn={handleGoogleSignIn}
-        onEmailSignUp={handleEmailSignUp}
-        onEmailSignIn={handleEmailSignIn}
-      />
-    );
-  }
-
-  return (
-    <div className="min-h-[100dvh] w-full min-w-0 flex flex-col overflow-x-clip bg-guild-950 text-guild-100">
-      <Header
-        activeTab={activeTab}
-        onNavigate={handleNavigate}
-        isSignedIn={isSignedIn}
-        hasProfile={Boolean(currentUserProfile)}
-        isSeller={userRole === 'seller'}
-        isAdmin={isAdmin}
-        unreadNotifications={notifications.filter((item) => !item.read).length}
-        userName={isSignedIn ? activeUserName : null}
-        searchQuery={filters.query}
-        onSearchChange={(query) => setFilters((prev) => ({ ...prev, query }))}
-        onOpenSignIn={() => setSignInModalOpen(true)}
-        onOpenAccount={() => setAccountDrawerOpen(true)}
-      />
-
-      <main className="w-full min-w-0 flex-1 pb-16 md:pb-0">
-        {(activeTab === 'home' || activeTab === 'directory' || activeTab === 'onlineServices' || activeTab === 'localServices') && (
-          <DiscoveryFeed
-            providers={allProviders}
-            filteredProviders={filteredProviders}
-            currentUserId={activeUserId}
-            onEditOwnService={() => handleNavigate('profile')}
-            onDeleteOwnService={handleDeleteOwnService}
-            reviews={reviews}
-            filters={filters}
-            onFiltersChange={setFilters}
-            onSelectProvider={(provider) => setSelectedProvider(provider)}
-          />
-        )}
-
-        {activeTab === 'profile' && (
-          <ProfileOnboardingView
-            existingProfile={currentUserProfile}
-            defaultFullName={activeUserName === 'Preview Member' ? '' : activeUserName}
-            activePlanId={subscription.planId}
-            isFirstTimePrompt={firstTimeOnboarding && !currentUserProfile}
-            emailVerified={firebaseUser?.emailVerified ?? false}
-            activeMode={userRole}
-            onChangeActiveMode={handleActiveModeChange}
-            onSendVerificationEmail={handleSendVerificationEmail}
-            onRefreshEmailVerification={handleRefreshEmailVerification}
-            onSaveProfile={handleSaveProfile}
-            onSkipToDirectory={() => setActiveTab('directory')}
-          />
-        )}
-
-        {activeTab === 'bookings' && (
-          <BookingsView
-            bookings={bookings}
-            currentUserId={activeUserId}
-            onUpdateBookingStatus={handleUpdateBookingStatus}
-            onSellerDelivered={handleSellerDelivered}
-            onApproveAndPay={handleApproveAndPay}
-            onRetryPayout={handleRetryPayout}
-            onExploreDirectory={() => setActiveTab('directory')}
-          />
-        )}
-
-        {activeTab === 'requests' && <RequestsView requests={buyerRequests} offers={requestOffers} currentUserId={activeUserId} currentUserName={activeUserName} role={userRole} onCreateRequest={handleCreateBuyerRequest} onSendOffer={handleSendRequestOffer} />}
-
-        {activeTab === 'notifications' && (
-          <NotificationsView
-            notifications={notifications}
-            onOpenBooking={() => setActiveTab('bookings')}
-            onMarkRead={handleMarkNotificationRead}
-          />
-        )}
-
-        {activeTab === 'legal' && <LegalPolicyView policy={window.location.pathname === '/refund-policy' ? 'refund' : 'terms'} onBack={() => handleNavigate('home')} />}
-
-        {activeTab === 'payouts' && (
-          <ProviderDashboard
-            user={firebaseUser}
-            bookings={bookings}
-            currentUserId={activeUserId}
-            planId={subscription.planId}
-            onMarkDelivered={handleSellerDelivered}
-            onRetryPayout={handleRetryPayout}
-            onUpgrade={() => handleNavigate('subscriptions')}
-          />
-        )}
-
-        {activeTab === 'admin' && (
-          <MarketplaceOperations
-            providers={firestoreProviders}
-            bookings={bookings}
-            isAdmin={isAdmin}
-            onSetProviderActive={handleSetProviderActive}
-            onSetProviderVerified={handleSetProviderVerified}
-          />
-        )}
-
-        {activeTab === 'subscriptions' && (
-          <SubscriptionsView
-            subscription={subscription}
-            whopLiveConfigured={whopLiveConfigured}
-            getAuthToken={async () => {
-              if (!firebaseUser) throw new Error('Sign in before making a payment.');
-              return firebaseUser.getIdToken();
-            }}
-            onActivatePlan={handleActivatePlan}
-            onUpdateMembershipStatus={handleUpdateMembershipStatus}
-          />
-        )}
-      </main>
-
-      <footer className="w-full min-w-0 border-t border-guild-800 bg-guild-950">
-        <div className="mx-auto flex max-w-[1240px] flex-col items-center justify-between gap-4 px-6 py-6 text-xs text-guild-500 sm:flex-row">
-          <span>Skilvra · Online &amp; Physical Service Marketplace</span>
-          <div className="flex items-center gap-6">
-            <button
-              type="button"
-              onClick={() => handleNavigate('directory')}
-              className="cursor-pointer transition-colors hover:text-emerald-300"
-            >
-              Directory
-            </button>
-            {isSignedIn && <button
-              type="button"
-              onClick={() => handleNavigate('profile')}
-              className="cursor-pointer transition-colors hover:text-emerald-300"
-            >
-              Professional Profile
-            </button>}
-            <button
-              type="button"
-              onClick={() => handleNavigate('subscriptions')}
-              className="cursor-pointer transition-colors hover:text-emerald-300"
-            >
-              Whop Billing
-            </button>
-          </div>
-        </div>
-      </footer>
-
-      <AccountDrawer
-        open={accountDrawerOpen}
-        user={firebaseUser}
-        displayName={activeUserName}
-        planId={subscription.planId}
-        isAdmin={isAdmin}
-        isSeller={userRole === 'seller'}
-        onClose={() => setAccountDrawerOpen(false)}
-        onNavigate={(route) => {
-          if (route === 'legal') { handleNavigate('legal'); return; }
-          if (route === 'admin') { handleNavigate('admin'); return; }
-          handleNavigate(route);
-        }}
-        onSendVerification={handleSendVerificationEmail}
-        onSignOut={handleSignOut}
-      />
-
-      <SignInModal
-        isOpen={signInModalOpen}
-        onClose={() => setSignInModalOpen(false)}
-        onGoogleSignIn={handleGoogleSignIn}
-        onEmailSignUp={handleEmailSignUp}
-        onEmailSignIn={handleEmailSignIn}
-      />
-
-      <ProviderDetailModal
-        key={selectedProvider?.id ?? 'none'}
-        provider={selectedProvider}
-        clientId={activeUserId}
-        clientName={activeUserName}
-        clientEmail={firebaseUser?.email ?? ''}
-        onClose={() => setSelectedProvider(null)}
-        onConfirmBooking={handleConfirmBooking}
-        onEditOwnService={() => { setSelectedProvider(null); handleNavigate('profile'); }}
-        onDeleteOwnService={handleDeleteOwnService}
-      />
-
-      <FixedBottomNav
-        active={accountDrawerOpen ? 'account' : activeTab === 'bookings' ? 'orders' : activeTab === 'notifications' ? 'messages' : activeTab === 'requests' ? 'requests' : 'explore'}
-        orderCount={bookings.filter((booking) => booking.status === 'pending' && (booking.clientId === activeUserId || booking.providerOwnerId === activeUserId)).length}
-        onNavigate={(tab: Exclude<MobileNavTab, 'account'>) => {
-          if (tab === 'explore') handleNavigate('directory');
-          else if (tab === 'orders') handleNavigate('bookings');
-          else if (tab === 'requests') handleNavigate('requests');
-          else handleNavigate('notifications');
-        }}
-        onAccount={() => setAccountDrawerOpen(true)}
-      />
-    </div>
-  );
-}
-
 export default function App() {
-  return (
-    <ErrorBoundary>
-      <MarketplaceApp />
-    </ErrorBoundary>
-  );
+  const [active, setActive] = useState<Tool>('assistant');
+  const [prompt, setPrompt] = useState('');
+  const [messages, setMessages] = useState<Msg[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [fileText, setFileText] = useState('');
+  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const current = tools.find(t => t.id === active)!;
+
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/health').then(r => r.json()).then(d => { if (alive) setAiConfigured(Boolean(d.aiConfigured)); }).catch(() => { if (alive) setAiConfigured(false); });
+    return () => { alive = false; };
+  }, []);
+
+  async function send(value = prompt) {
+    const q = value.trim();
+    if (!q || busy) return;
+    const next = [...messages, { role: 'user' as const, content: q }];
+    setMessages(next);
+    setPrompt('');
+    setBusy(true);
+    setNotice('');
+    try {
+      const fileContext = active === 'data' && fileText ? '\n\nUser file ' + fileName + ':\n' + fileText.slice(0, 18000) : '';
+      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, system: systemPrompts[active] + fileContext }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'AI service unavailable');
+      setMessages([...next, { role: 'assistant', content: d.text }]);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Could not reach AI service.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickFile(file?: File) {
+    if (!file) return;
+    if (file.size > 200000) { setNotice('This first version supports files up to 200 KB.'); return; }
+    if (file.type.startsWith('text/') || /\.(csv|json|md|txt)$/i.test(file.name)) {
+      setFileName(file.name);
+      setFileText((await file.text()).slice(0, 18000));
+      setNotice('File added to this analysis session.');
+    } else {
+      setNotice('This version reads CSV, JSON, Markdown and text files. PDF and Excel parsing are not connected yet.');
+    }
+  }
+
+  function changeTool(id: Tool) {
+    setActive(id);
+    setMessages([]);
+    setNotice('');
+    setMobile(false);
+  }
+
+  return <div className="min-h-screen bg-[#090714] text-slate-100">
+    <aside className={'fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-white/[.07] bg-[#0d0a1a] px-4 py-5 transition-transform md:translate-x-0 ' + (mobile ? 'translate-x-0' : '-translate-x-full')}>
+      <div className="flex items-center justify-between px-2">
+        <button onClick={() => changeTool('assistant')} className="flex items-center gap-3" aria-label="Skilvra home">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 shadow-lg shadow-violet-900/40"><Sparkles size={22} /></span>
+          <span className="text-xl font-extrabold tracking-tight">skilvra<span className="text-violet-300">.</span></span>
+        </button>
+        <button className="md:hidden" onClick={() => setMobile(false)} aria-label="Close menu"><X /></button>
+      </div>
+      <button onClick={() => { setMessages([]); setActive('assistant'); setNotice(''); setMobile(false); }} className="mt-8 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-sm font-bold shadow-lg shadow-violet-950/40"><Plus size={17} /> New conversation</button>
+      <p className="mb-3 mt-8 px-2 text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your workspace</p>
+      <nav className="space-y-1">
+        {tools.map(t => { const Icon = t.icon; return <button key={t.id} onClick={() => changeTool(t.id)} className={'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ' + (active === t.id ? 'bg-violet-500/15 text-violet-200 ring-1 ring-violet-300/10' : 'text-slate-400 hover:bg-white/5 hover:text-white')}><Icon size={18} /><span className="text-sm font-semibold">{t.title}</span></button>; })}
+      </nav>
+      <div className="mt-auto rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[.12] to-fuchsia-500/[.05] p-4">
+        <div className="flex items-center gap-2 text-sm font-bold"><Zap size={16} className="text-violet-300" /> Skilvra Free</div>
+        <p className="mt-2 text-xs leading-5 text-slate-400">Useful AI tools in one workspace. Premium plans will add higher limits and advanced features.</p>
+      </div>
+      <button className="mt-4 flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-400"><Settings2 size={17} /> Settings <span className="ml-auto text-[10px]">Coming soon</span></button>
+    </aside>
+
+    {mobile && <button aria-label="Close navigation" onClick={() => setMobile(false)} className="fixed inset-0 z-30 bg-black/60 md:hidden" />}
+    <main className="min-h-screen md:pl-[260px]">
+      <header className="sticky top-0 z-20 flex h-[72px] items-center justify-between border-b border-white/[.07] bg-[#090714]/90 px-4 backdrop-blur-xl sm:px-7">
+        <div className="flex items-center gap-3">
+          <button className="md:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Menu /></button>
+          <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-violet-300">One intelligent workspace</p><h1 className="text-base font-bold">{current.title}</h1></div>
+        </div>
+        <span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking AI…' : aiConfigured ? '● AI connected' : '● AI setup needed'}</span>
+      </header>
+
+      <div className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-7">
+        {!messages.length ? <>
+          <section className="relative isolate overflow-hidden rounded-[30px] border border-violet-300/15 bg-[#15102a] shadow-2xl shadow-violet-950/20">
+            <div className="absolute inset-0 -z-20 bg-cover bg-center opacity-35" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1800&q=85')" }} />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#100a22] via-[#160e2c]/95 to-[#1d1036]/65" />
+            <div className="px-6 py-10 sm:px-10 sm:py-14">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-300/10 px-3 py-1.5 text-[10px] font-bold tracking-[.16em] text-violet-200"><Sparkles size={13} /> YOUR AI-POWERED WORKSPACE</div>
+              <h2 className="max-w-2xl text-3xl font-extrabold leading-tight sm:text-5xl">One place to <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-pink-300 bg-clip-text text-transparent">think bigger.</span></h2>
+              <p className="mt-4 max-w-xl text-sm leading-7 text-slate-200 sm:text-base">Learn something new, grow an idea, create content, understand your data and get everyday work done with Skilvra.</p>
+              <div className="mt-7 flex flex-wrap gap-3"><span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white/85">One account</span><span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white/85">Six AI studios</span><span className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white/85">Built for everyday life</span></div>
+            </div>
+          </section>
+
+          <section className="mt-9">
+            <div className="mb-4 flex items-end justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-[.2em] text-violet-300">Explore Skilvra</p><h3 className="mt-1 text-xl font-bold">Your tools, all together</h3></div><span className="text-xs text-slate-500">Choose a studio to begin</span></div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {tools.map(t => { const Icon = t.icon; return <button key={t.id} onClick={() => changeTool(t.id)} className="group relative min-h-[230px] overflow-hidden rounded-2xl border border-white/10 bg-[#151124] text-left transition duration-300 hover:-translate-y-1 hover:border-violet-300/35 hover:shadow-xl hover:shadow-violet-950/30">
+                <img src={t.image} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-45 transition duration-500 group-hover:scale-105 group-hover:opacity-60" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#090714] via-[#0c0918]/75 to-[#241342]/20" />
+                <div className="relative flex min-h-[230px] flex-col justify-end p-5">
+                  <span className="mb-auto flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-black/25 text-white backdrop-blur-md"><Icon size={20} /></span>
+                  <span className="text-lg font-bold text-white">{t.title}</span><span className="mt-1 text-xs font-semibold text-violet-200">{t.subtitle}</span><span className="mt-2 max-w-sm text-xs leading-5 text-slate-300">{t.description}</span>
+                  <span className="mt-4 inline-flex items-center gap-2 text-xs font-bold text-white">Open studio <span className="transition group-hover:translate-x-1">↗</span></span>
+                </div>
+              </button>; })}
+            </div>
+          </section>
+
+          <section className="mx-auto mt-10 max-w-4xl rounded-3xl border border-white/[.08] bg-white/[.025] p-5 sm:p-7">
+            <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-violet-300">A little inspiration</p><h3 className="mt-1 text-lg font-bold">What would you like to get done?</h3></div>
+            <div className="grid gap-2 sm:grid-cols-2">{ideas.assistant.map(s => <button key={s} onClick={() => send(s)} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3 text-left text-xs text-slate-300 transition hover:border-violet-400/30 hover:bg-violet-500/[.06]">{s}<span className="float-right text-violet-300">↗</span></button>)}</div>
+          </section>
+        </> : <section className="mx-auto max-w-3xl space-y-5">
+          <div className="mb-7 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-3"><img src={current.image} alt="" className="h-14 w-16 rounded-xl object-cover" /><div><p className="text-sm font-bold">{current.title}</p><p className="text-xs text-slate-400">{current.subtitle}</p></div></div>
+          {messages.map((m, i) => <div key={i} className={'flex gap-3 ' + (m.role === 'user' ? 'justify-end' : '')}>{m.role === 'assistant' && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500"><Sparkles size={16} /></span>}<div className={'max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-7 ' + (m.role === 'user' ? 'bg-violet-600 text-white' : 'border border-white/10 bg-white/[.04] text-slate-200')}>{m.content}</div></div>)}
+          {busy && <p className="text-sm text-slate-400">Skilvra is thinking…</p>}
+        </section>}
+
+        {notice && <div role="status" className="mx-auto mt-5 max-w-3xl rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs text-amber-200">{notice}</div>}
+
+        {active === 'data' && <div className="mx-auto mt-7 max-w-3xl rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-4"><div className="flex items-center gap-3"><FileSpreadsheet className="text-emerald-300" /><div className="flex-1"><p className="text-sm font-semibold">Add a data file</p><p className="text-xs text-slate-500">CSV, JSON, TXT or Markdown · 200 KB max</p></div><button onClick={() => fileRef.current?.click()} className="rounded-lg border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-bold text-emerald-200">Choose file</button><input ref={fileRef} type="file" accept=".csv,.json,.txt,.md,text/*" className="hidden" onChange={e => void pickFile(e.target.files?.[0])} /></div>{fileName && <p className="mt-3 text-xs text-emerald-300">Attached: {fileName}</p>}</div>}
+        {active === 'automation' && <div className="mx-auto mt-7 max-w-3xl rounded-2xl border border-cyan-300/10 bg-cyan-400/[.04] p-4 text-xs leading-6 text-slate-400"><b className="text-cyan-200">Workflow design mode.</b> Describe a repetitive task. Skilvra can design triggers, steps, conditions and integrations. Live app connections and execution are not enabled yet.</div>}
+
+        <div className="sticky bottom-3 z-10 mx-auto mt-8 max-w-3xl">
+          <div className="rounded-2xl border border-violet-300/20 bg-[#171326] p-2 shadow-2xl focus-within:border-violet-300/40"><textarea value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} rows={2} placeholder={active === 'creative' ? 'What would you like to create?' : active === 'automation' ? 'Describe a task you want to automate...' : active === 'data' ? 'Ask a question about your uploaded data...' : active === 'business' ? 'Tell me about the business you want to build...' : active === 'career' ? 'What would you like to learn or improve?' : 'Ask Skilvra anything...'} className="min-h-[54px] w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-slate-500" /><div className="flex items-center justify-between px-2 pb-1"><span className="text-[10px] text-slate-500"><Sparkles size={13} className="mr-1 inline text-violet-300" /> Skilvra AI · {current.title}</span><button disabled={!prompt.trim() || busy} onClick={() => void send()} className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 disabled:opacity-40" aria-label="Send message"><ArrowUp size={18} /></button></div></div>
+          <p className="mt-2 text-center text-[10px] text-slate-600">AI can make mistakes. Review important information before acting.</p>
+        </div>
+        <footer className="mt-16 border-t border-white/[.06] pt-5 text-center text-[10px] text-slate-600">© 2026 Skilvra · One workspace. More possibilities.</footer>
+      </div>
+    </main>
+  </div>;
 }
