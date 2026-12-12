@@ -1,43 +1,60 @@
-# NOWPayments browser operator (feature branch)
+# NOWPayments browser operator and Telegram control bot
 
-This is a browser-assisted settlement operator for SKILVRA. It is intentionally separate from the NOWPayments payout API integration.
+This feature branch adds a Telegram command centre and a separate browser-assisted payout operator. It does not change production.
 
-## What is included
+## Telegram bot
+
+Webhook: `POST /api/telegram/payout-bot` (routed through `api/dispatch.ts`).
+
+Commands, restricted to the configured admin chat:
+- `/status` — counts eligible and recorded payouts and shows pause state.
+- `/pending` — lists up to 15 eligible payouts (booking ID, amount and payout network; no wallet address).
+- `/pause` / `/resume` — writes the operator pause flag in Firestore.
+- `/help` — lists commands.
+
+The bot uses Telegram's webhook secret header and an exact admin chat ID allowlist. It never accepts payout addresses, amounts, or arbitrary transfer commands from chat. The pause flag is a control signal for a future executor; it does not stop or submit a transfer by itself.
+
+### Telegram setup
+
+1. Create a bot with Telegram's official BotFather and copy its token.
+2. Add these as server-side Vercel environment variables on the feature-branch Preview environment:
+   - `TELEGRAM_BOT_TOKEN` — BotFather token.
+   - `TELEGRAM_WEBHOOK_SECRET` — random secret, 1–256 characters using Telegram's allowed characters: A-Z, a-z, 0-9, underscore, hyphen.
+   - `TELEGRAM_ADMIN_CHAT_ID` — your private numeric Telegram chat ID.
+3. Deploy the feature branch preview.
+4. Register the webhook (replace placeholders; do not share the token):
+   ```bash
+   curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
+     -d "url=https://<PREVIEW_HOST>/api/telegram/payout-bot" \
+     -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+   ```
+5. Send `/status` to your bot. Only the configured chat ID is authorized.
+
+Do not put the bot token or webhook secret in source code, browser variables, screenshots, or chat messages. Store them only in Vercel environment secrets.
+
+## Browser payout operator
 
 - `GET /api/nowpayments/operator`: reads up to 50 `ready_manual` creator payout records.
 - `POST /api/nowpayments/operator`: records a settlement only after a human supplies the payout reference and explicitly confirms the transfer is finished.
-- `automation/nowpayments-browser-operator.mjs`: connects to an already-running Chromium browser over CDP, opens the NOWPayments dashboard, displays the SKILVRA payout details, and records the confirmed reference.
+- `automation/nowpayments-browser-operator.mjs`: connects to an already-running Chromium browser over CDP and presents payout details.
 - It does not store NOWPayments passwords, cookies, 2FA seeds, wallet keys, or recovery phrases.
 - It does not click the final payout button or claim that a transfer succeeded.
 
-## Required configuration
-
-Set `SKILVRA_OPERATOR_KEY` as a long random secret in the SKILVRA Vercel project environment. Use the same value only in the trusted operator runtime. Do not expose it as a `VITE_` variable or commit it.
+Required server-side variables:
+- `SKILVRA_OPERATOR_KEY` — long random secret.
 
 Operator runtime variables:
-
 - `SKILVRA_URL=https://skilvra.vercel.app`
 - `SKILVRA_OPERATOR_KEY=<same secret configured in Vercel>`
 - `BROWSER_CDP_ENDPOINT=<CDP endpoint for a persistent Chromium session>`
 - `NOWPAYMENTS_DASHBOARD_URL=https://account.nowpayments.io/balances-and-payouts`
 
-Install the runner dependency in the operator runtime with `npm install playwright-core`. Start Chromium with remote debugging enabled and sign in to NOWPayments manually. The runner attaches to that browser; it does not receive your account password.
-
 ## Important runtime and payout constraints
 
-Vercel serverless functions are not a persistent desktop/browser host. The Vercel Sandbox desktop is temporary and billable, so this branch does not start one. A separate always-on browser runtime and a reachable CDP endpoint are still required to run unattended.
+Vercel serverless functions are not a persistent desktop/browser host. A separate persistent browser runtime and reachable CDP endpoint are required for unattended operation. We have not created a paid runtime.
 
-A browser session does not bypass NOWPayments IP allowlisting. If NOWPayments enforces its approved-IP policy for dashboard payouts, the browser runtime's outbound IP must also be accepted by NOWPayments. This project does not attempt to evade that control.
+A browser session does not bypass NOWPayments IP allowlisting. The browser host's outbound IP must be accepted by NOWPayments if the account enforces that policy. 2FA may also require your verification.
 
-The operator is currently human-confirmed, not unattended auto-payout: verify the asset, network, destination, amount, fee, and final NOWPayments status yourself. Only then enter the payout reference and type `YES`. The API refuses to mark a payout paid without that explicit confirmation. No payment is submitted by the worker.
-
-## Enablement checklist
-
-1. Configure `SKILVRA_OPERATOR_KEY` in Vercel (server-side only).
-2. Deploy this feature branch to a preview environment, not production.
-3. Configure an always-on browser host and `BROWSER_CDP_ENDPOINT`.
-4. Sign in to NOWPayments in that browser manually and complete 2FA.
-5. Verify the queue contents and dashboard workflow with a small test payout before any production use.
-6. Confirm NOWPayments accepts the browser host's outbound IP. Do not enable live automation until that is confirmed.
+**Current state:** Telegram can monitor the queue and pause/resume the future executor. It does not yet execute payouts. The browser runner is human-confirmed and does not submit transfers. Do not describe this as unattended auto-payout until a persistent browser executor, accepted IP, verified UI workflow, and secure 2FA handoff are configured and tested.
 
 The existing API payout path remains disabled; do not set `NOWPAYMENTS_PAYOUTS_ENABLED=true` for this browser-assisted flow.
