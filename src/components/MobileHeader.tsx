@@ -15,9 +15,9 @@ export function MobileHeader({ userName, searchQuery, onSearchChange, onOpenAcco
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0B0F19]/95 px-4 py-3 text-slate-50 shadow-sm backdrop-blur-md md:hidden">
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <a href="/explore" aria-label="Globalpay AI home" className="flex min-w-0 items-center gap-2">
-          <img src="/globalpay-mark.svg" alt="Globalpay AI" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
-          <span className="truncate text-lg font-extrabold tracking-tight text-white">Globalpay AI</span>
+        <a href="/explore" aria-label="Skilvra AI home" className="flex min-w-0 items-center gap-2">
+          <img src="/skilvra-logo.jpg?v=20261210" alt="Skilvra AI" className="h-9 w-9 shrink-0 rounded-xl object-cover" />
+          <span className="truncate text-lg font-extrabold tracking-tight text-white">Skilvra AI</span>
         </a>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={() => setSearchOpen((open) => !open)} aria-label={searchOpen ? 'Close search' : 'Open search'} aria-expanded={searchOpen} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-[#151C2C] text-slate-200 transition hover:border-indigo-400/60 hover:text-indigo-200">
@@ -33,7 +33,7 @@ export function MobileHeader({ userName, searchQuery, onSearchChange, onOpenAcco
           <label htmlFor="skilvra-mobile-header-search" className="sr-only">Search services</label>
           <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#151C2C] px-3">
             <Search className="h-4 w-4 shrink-0 text-indigo-300" />
-            <input id="skilvra-mobile-header-search" autoFocus value={searchQuery} onChange={(event) => onSearchChange(event.target.value)} placeholder="Search services or providers..." className="min-w-0 flex-1 bg-transparent py-3 text-sm text-white outline-none placeholder:text-slate-500" />
+            <input id="skilvra-mobile-header-search" autoFocus value={searchQuery} onChange={(event) => onSearchChange(event.target.value)} placeholder="Search Skilvra AI..." className="min-w-0 flex-1 bg-transparent py-3 text-sm text-white outline-none placeholder:text-slate-500" />
             {searchQuery && <button type="button" onClick={() => onSearchChange('')} aria-label="Clear search" className="text-xs text-slate-400">Clear</button>}
           </div>
         </form>
