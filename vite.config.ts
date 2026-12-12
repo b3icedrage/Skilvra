@@ -18,6 +18,7 @@ export default defineConfig(({mode}) => {
   };
 
   return {
+    base: process.env.GITHUB_PAGES === 'true' ? '/Skilvra/' : '/',
     define: {
       __FIREBASE_CONFIG__: JSON.stringify(firebaseConfig),
     },
