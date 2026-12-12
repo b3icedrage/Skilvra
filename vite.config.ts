@@ -8,16 +8,18 @@ export default defineConfig(({mode}) => {
   // Read server-side build environment variables without requiring the VITE_ prefix.
   // Firebase web configuration is public client configuration, not a private credential.
   const env = loadEnv(mode, process.cwd(), '');
+  const isGitHubPages = process.env.GITHUB_PAGES === 'true';
   const firebaseConfig = {
-    apiKey: env.FIREBASE_API_KEY || env.VITE_FIREBASE_API_KEY,
-    authDomain: env.FIREBASE_AUTH_DOMAIN || env.VITE_FIREBASE_AUTH_DOMAIN,
-    projectId: env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID,
-    storageBucket: env.FIREBASE_STORAGE_BUCKET || env.VITE_FIREBASE_STORAGE_BUCKET,
-    appId: env.FIREBASE_APP_ID || env.VITE_FIREBASE_APP_ID,
-    messagingSenderId: env.FIREBASE_MESSAGING_SENDER_ID || env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    apiKey: env.FIREBASE_API_KEY || env.VITE_FIREBASE_API_KEY || (isGitHubPages ? 'github-pages-preview' : undefined),
+    authDomain: env.FIREBASE_AUTH_DOMAIN || env.VITE_FIREBASE_AUTH_DOMAIN || (isGitHubPages ? 'localhost' : undefined),
+    projectId: env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || (isGitHubPages ? 'skilvra-static-preview' : undefined),
+    storageBucket: env.FIREBASE_STORAGE_BUCKET || env.VITE_FIREBASE_STORAGE_BUCKET || (isGitHubPages ? 'skilvra-static-preview.invalid' : undefined),
+    appId: env.FIREBASE_APP_ID || env.VITE_FIREBASE_APP_ID || (isGitHubPages ? '1:0:web:github-pages-preview' : undefined),
+    messagingSenderId: env.FIREBASE_MESSAGING_SENDER_ID || env.VITE_FIREBASE_MESSAGING_SENDER_ID || (isGitHubPages ? '0' : undefined),
   };
 
   return {
+    base: isGitHubPages ? '/Skilvra/' : '/',
     define: {
       __FIREBASE_CONFIG__: JSON.stringify(firebaseConfig),
     },
