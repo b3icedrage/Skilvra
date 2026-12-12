@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { adminAuth, adminDb } from '../server/firebase-admin';
+import { buildStudioSystemPrompt, getNvidiaModel } from './_lib/studio-ai';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ApiRequest = IncomingMessage & {
@@ -27,9 +28,18 @@ function allowed(key: string): boolean {
 }
 
 async function readBody(req: ApiRequest): Promise<Record<string, unknown>> {
-  if (req.body && typeof req.body === 'object') return req.body as Record<string, unknown>;
+  if (req.body && typeof req.body === 'object') {
+    if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > 512 * 1024) throw new Error('Request body is too large.');
+    return req.body as Record<string, unknown>;
+  }
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.byteLength;
+    if (size > 512 * 1024) throw new Error('Request body is too large.');
+    chunks.push(buffer);
+  }
   const raw = Buffer.concat(chunks).toString('utf8');
   return raw ? JSON.parse(raw) as Record<string, unknown> : {};
 }
@@ -47,6 +57,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       ok: true,
       product: 'Skilvra AI',
       aiConfigured: Boolean(apiKey),
+      firebaseAdminConfigured: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim()),
       provider: apiKey ? 'NVIDIA NIM' : null,
     });
   }
@@ -95,18 +106,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   let body: Record<string, unknown>;
   try {
     body = await readBody(req);
-  } catch {
-    return res.status(400).json({ error: 'Invalid JSON request body.' });
+  } catch (error) {
+    const tooLarge = error instanceof Error && error.message === 'Request body is too large.';
+    return res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? 'This request is too large. Shorten the conversation or remove some context and try again.' : 'Invalid JSON request body.' });
   }
 
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-20) as ChatMessage[] : [];
-  if (!messages.length || messages.some(message =>
+  const messages = Array.isArray(body.messages) ? body.messages as ChatMessage[] : [];
+  if (!messages.length || messages.length > 20 || messages[messages.length - 1]?.role !== 'user' || messages.some(message =>
     !message ||
     !['user', 'assistant'].includes(message.role) ||
     typeof message.content !== 'string' ||
     message.content.length > 18_000
   )) {
-    return res.status(400).json({ error: 'Send a valid conversation. Each message must be under 18,000 characters.' });
+    return res.status(400).json({ error: 'Send 1–20 valid messages, ending with a user message. Each message must be under 18,000 characters.' });
   }
 
   const reservation = await db.runTransaction(async tx => {
@@ -128,9 +140,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
   }
 
-  const model = process.env.NVIDIA_NIM_MODEL?.trim() || 'nvidia/nemotron-3.5-bolt-e4b';
+  const model = getNvidiaModel();
   const chatMessages = [
-    { role: 'system', content: String(body.system || 'You are Skilvra AI.').slice(0, 22_000) },
+    { role: 'system', content: buildStudioSystemPrompt(body.studio, body.context) },
     ...messages.map(message => ({ role: message.role, content: message.content })),
   ];
 
