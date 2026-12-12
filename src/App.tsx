@@ -98,8 +98,16 @@ export default function App() {
       const fileContext = active === 'data' && fileText ? '\n\nUser file ' + fileName + ':\n' + fileText.slice(0, 18000) : '';
       const token = await user.getIdToken();
       const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next, system: systemPrompts[active] + fileContext }) });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'AI service unavailable');
+      const responseText = await r.text();
+      let d: { error?: string; text?: string; usage?: { used: number; limit: number; plan: string } };
+      try {
+        d = JSON.parse(responseText) as typeof d;
+      } catch {
+        const detail = responseText.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
+        throw new Error(detail.slice(0, 240) || `Skilvra server error (${r.status}). Please try again.`);
+      }
+      if (!r.ok) throw new Error(d.error || `AI service unavailable (${r.status}).`);
+      if (typeof d.text !== 'string' || !d.text.trim()) throw new Error('Skilvra received an empty AI response. Please try again.');
       const completed = [...next, { role: 'assistant' as const, content: d.text }];
       setMessages(completed);
       if (d.usage) setUsage({ ...d.usage, remaining: Math.max(0, d.usage.limit - d.usage.used) });
