@@ -62,8 +62,8 @@ export function profileDataset(fileName: string, input: string): DatasetProfile 
     return {
       column: header || `Column ${index + 1}`,
       count: values.length,
-      min: Math.min(...values),
-      max: Math.max(...values),
+      min: values.reduce((minimum, value) => Math.min(minimum, value), Number.POSITIVE_INFINITY),
+      max: values.reduce((maximum, value) => Math.max(maximum, value), Number.NEGATIVE_INFINITY),
       average: values.reduce((sum, value) => sum + value, 0) / values.length,
     };
   }).filter((item): item is NonNullable<typeof item> => item !== null);
