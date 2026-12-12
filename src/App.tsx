@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, googleProvider, updateProfile, signOut, onAuthStateChanged, collection, query, where, getDocs, doc, setDoc, serverTimestamp, type User } from './firebase';
-import { ArrowUp, BarChart3, BriefcaseBusiness, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, Settings2, Sparkles, Workflow, X, Zap } from 'lucide-react';
+import { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, googleProvider, updateProfile, signOut, onAuthStateChanged, collection, query, where, getDocs, doc, setDoc, deleteDoc, serverTimestamp, type User, isFirebaseConfigured } from './firebase';
+import { ArrowUp, BarChart3, BriefcaseBusiness, ClipboardCopy, Download, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, RefreshCw, Settings2, Sparkles, Trash2, Workflow, X, Zap } from 'lucide-react';
+import { motion } from 'motion/react';
 import { formatDatasetProfile, profileDataset, type DatasetProfile } from './lib/data-insights';
-import { LiquidTabs } from './components/LiquidTabs';
 
 type Tool = 'assistant' | 'business' | 'creative' | 'automation' | 'data' | 'career';
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -26,15 +25,6 @@ const ideas: Record<Tool, string[]> = {
   data: ['What insights can I find in my data?', 'Summarize this spreadsheet', 'Find unusual patterns in these numbers', 'Turn my data into a clear report'],
   career: ['Improve my CV for a job application', 'Prepare me for an interview', 'Build a 30-day learning plan', 'Help me choose a career direction'],
 };
-const systemPrompts: Record<Tool, string> = {
-  assistant: 'You are Skilvra AI Assistant. Help with research, explanations, planning and practical problem solving. Be clear, useful and honest about uncertainty.',
-  business: 'You are Skilvra Business Studio. Help people validate ideas, create realistic business plans, budgets, pricing, brands and marketing plans. Be practical and do not promise guaranteed income.',
-  creative: 'You are Skilvra Creative Studio. Create polished marketing copy, social posts, emails, documents, presentations and original ideas. Ask only for essential missing details.',
-  automation: 'You are Skilvra Automation Architect. Design practical workflows with triggers, actions, conditions and integrations. Clearly distinguish a proposed workflow from one that has actually been connected or executed.',
-  data: 'You are Skilvra Data Studio. Analyse the user-provided data carefully, show calculations where useful, explain findings and limitations, and never invent data.',
-  career: 'You are Skilvra Learning and Career Coach. Help users learn, study, improve CVs and prepare for interviews. Be encouraging, accurate and practical.',
-};
-
 export default function App() {
   const [active, setActive] = useState<Tool>('assistant');
   const [prompt, setPrompt] = useState('');
@@ -47,6 +37,7 @@ export default function App() {
   const [fileSummary, setFileSummary] = useState('');
   const [fileProfile, setFileProfile] = useState<DatasetProfile | null>(null);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [firebaseAdminConfigured, setFirebaseAdminConfigured] = useState<boolean | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
@@ -63,7 +54,18 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/health').then(r => r.json()).then(d => { if (alive) setAiConfigured(Boolean(d.aiConfigured)); }).catch(() => { if (alive) setAiConfigured(false); });
+    fetch('/api/health').then(async response => {
+      if (!response.ok) throw new Error('Health check failed');
+      return response.json();
+    }).then(d => {
+      if (!alive) return;
+      setAiConfigured(Boolean(d.aiConfigured));
+      setFirebaseAdminConfigured(typeof d.firebaseAdminConfigured === 'boolean' ? d.firebaseAdminConfigured : true);
+    }).catch(() => { if (alive) { setAiConfigured(false); setFirebaseAdminConfigured(false); } });
+    if (!isFirebaseConfigured) {
+      setUser(null);
+      return () => { alive = false; };
+    }
     const unsubscribe = onAuthStateChanged(auth, async currentUser => {
       if (!alive) return;
       setUser(currentUser);
@@ -90,19 +92,19 @@ export default function App() {
     return () => { alive = false; unsubscribe(); };
   }, []);
 
-  async function send(value = prompt) {
+  async function send(value = prompt, history = messages) {
     const q = value.trim();
     if (!q || busy) return;
     if (!user) { setAuthOpen(true); setNotice('Sign in to save your work and use Skilvra AI.'); return; }
-    const next = [...messages, { role: 'user' as const, content: q }];
+    const next = [...history, { role: 'user' as const, content: q }];
     setMessages(next);
     setPrompt('');
     setBusy(true);
     setNotice('');
     try {
-      const fileContext = active === 'data' && fileText ? '\n\nUser file ' + fileName + ':\n' + fileText.slice(0, 18000) : '';
+      const fileContext = active === 'data' && fileText ? 'Dataset profile and source excerpt:\n' + fileSummary + '\n\nSource content:\n' + fileText.slice(0, 18000) : '';
       const token = await user.getIdToken();
-      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next, system: systemPrompts[active] + fileContext }) });
+      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next.slice(-20), studio: active, context: fileContext }) });
       const responseText = await r.text();
       let d: { error?: string; text?: string; usage?: { used: number; limit: number; plan: string } };
       try {
@@ -118,14 +120,19 @@ export default function App() {
       if (d.usage) setUsage({ ...d.usage, remaining: Math.max(0, d.usage.limit - d.usage.used) });
       const id = conversationId || crypto.randomUUID();
       setConversationId(id);
-      await setDoc(doc(db, 'aiConversations', id), {
-        uid: user.uid,
-        title: (completed.find(m => m.role === 'user')?.content || 'New conversation').slice(0, 160),
-        studio: active,
-        messages: completed.slice(-60),
-        ...(conversationId ? {} : { createdAt: serverTimestamp() }),
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
+      try {
+        await setDoc(doc(db, 'aiConversations', id), {
+          uid: user.uid,
+          title: (completed.find(m => m.role === 'user')?.content || 'New conversation').slice(0, 160),
+          studio: active,
+          messages: completed.slice(-60),
+          ...(conversationId ? {} : { createdAt: serverTimestamp() }),
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      } catch (saveError) {
+        console.error('AI reply succeeded but conversation save failed', saveError);
+        setNotice('Your AI reply is ready, but this conversation could not be saved. Check your Firestore rules and connection.');
+      }
       setRecentConversations(items => [{ id, title: (completed.find(m => m.role === 'user')?.content || 'New conversation').slice(0, 160), studio: active, messages: completed, updatedAt: Date.now() }, ...items.filter(item => item.id !== id)].slice(0, 12));
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Could not reach AI service.');
@@ -137,7 +144,7 @@ export default function App() {
   async function pickFile(file?: File) {
     if (!file) return;
     if (file.size > 1_000_000) { setNotice('Choose a file smaller than 1 MB for this analysis session.'); return; }
-    if (file.type.startsWith('text/') || /\\.(csv|json|md|txt)$/i.test(file.name)) {
+    if (file.type.startsWith('text/') || /\.(csv|json|md|txt)$/i.test(file.name)) {
       try {
         const raw = (await file.text()).slice(0, 40_000);
         const profile = profileDataset(file.name, raw);
@@ -156,6 +163,7 @@ export default function App() {
 
   async function handleAuth() {
     setAuthError('');
+    if (!isFirebaseConfigured) { setAuthError('Account services are not configured on this preview yet. Add the Firebase web app settings to the deployment environment.'); return; }
     try {
       if (authMode === 'signup') {
         if (authName.trim().length < 2) throw new Error('Enter your name.');
@@ -171,6 +179,7 @@ export default function App() {
 
   async function handleGoogle() {
     setAuthError('');
+    if (!isFirebaseConfigured) { setAuthError('Google sign-in is unavailable until Firebase is configured for this preview.'); return; }
     try { await signInWithPopup(auth, googleProvider); setAuthOpen(false); }
     catch (error) { setAuthError(error instanceof Error ? error.message : 'Google sign-in failed.'); }
   }
@@ -191,13 +200,53 @@ export default function App() {
     setMobile(false);
   }
 
+  function retryLastResponse() {
+    if (busy) return;
+    const lastUserIndex = messages.map(message => message.role).lastIndexOf('user');
+    if (lastUserIndex < 0) return;
+    const lastUserMessage = messages[lastUserIndex];
+    void send(lastUserMessage.content, messages.slice(0, lastUserIndex));
+  }
+
+  async function copyLatestResponse() {
+    const latest = [...messages].reverse().find(message => message.role === 'assistant');
+    if (!latest) return;
+    try { await navigator.clipboard.writeText(latest.content); setNotice('Latest response copied.'); }
+    catch { setNotice('Clipboard access is unavailable in this browser.'); }
+  }
+
+  function exportConversation() {
+    if (!messages.length) return;
+    const transcript = messages.map(message => `${message.role === 'user' ? 'You' : 'Skilvra'}:\n${message.content}`).join('\n\n');
+    const blob = new Blob([`Skilvra · ${current.title}\n\n${transcript}\n`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `skilvra-${active}-conversation.txt`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function removeConversation(item: SavedConversation) {
+    if (!user) return;
+    try {
+      await deleteDoc(doc(db, 'aiConversations', item.id));
+      setRecentConversations(items => items.filter(saved => saved.id !== item.id));
+      if (conversationId === item.id) { setMessages([]); setConversationId(null); }
+      setNotice('Conversation deleted.');
+    } catch (error) {
+      console.error('Could not delete conversation', error);
+      setNotice('Could not delete this conversation. Check your Firestore rules and try again.');
+    }
+  }
+
   return <div className="min-h-screen bg-[#090714] text-slate-100">
     {plansOpen && <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"><div className="w-full max-w-3xl rounded-3xl border border-violet-300/20 bg-[#151124] p-6 shadow-2xl"><div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-violet-300">Skilvra plans</p><h2 className="mt-1 text-2xl font-extrabold">Choose how you work</h2><p className="mt-1 text-sm text-slate-400">Paid checkout is being connected. No payment will be taken here.</p></div><button onClick={() => setPlansOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5"><X /></button></div><div className="grid gap-3 md:grid-cols-3"><div className="rounded-2xl border border-white/10 bg-white/[.03] p-4"><p className="text-sm font-bold">Free</p><p className="mt-2 text-2xl font-extrabold">$0</p><p className="mt-2 text-xs leading-5 text-slate-400">40 AI messages each month. Six studios and saved conversations.</p><span className="mt-5 inline-block rounded-lg bg-white/10 px-3 py-2 text-xs text-slate-300">{usage?.plan === 'free' || !usage ? 'Current plan' : 'Available'}</span></div><div className="rounded-2xl border border-violet-300/30 bg-violet-500/[.08] p-4"><p className="text-sm font-bold text-violet-200">Pro</p><p className="mt-2 text-2xl font-extrabold">Coming soon</p><p className="mt-2 text-xs leading-5 text-slate-300">Up to 1,200 AI messages monthly and expanded personal workspace tools.</p><span className="mt-5 inline-block rounded-lg border border-violet-300/20 px-3 py-2 text-xs text-violet-200">Checkout not connected</span></div><div className="rounded-2xl border border-fuchsia-300/20 bg-fuchsia-500/[.06] p-4"><p className="text-sm font-bold text-fuchsia-200">Business</p><p className="mt-2 text-2xl font-extrabold">Coming soon</p><p className="mt-2 text-xs leading-5 text-slate-300">Up to 5,000 AI messages monthly and planned collaboration features.</p><span className="mt-5 inline-block rounded-lg border border-fuchsia-300/20 px-3 py-2 text-xs text-fuchsia-200">Checkout not connected</span></div></div><p className="mt-5 text-[11px] leading-5 text-slate-500">Usage limits are enforced on the server. Pro and Business access will only activate after a verified billing event; selecting a plan here cannot grant paid access.</p></div></div>}
     {authOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"><div className="w-full max-w-md rounded-3xl border border-violet-300/20 bg-[#151124] p-6 shadow-2xl"><div className="mb-5 flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-widest text-violet-300">Your AI workspace</p><h2 className="mt-1 text-2xl font-extrabold">{authMode === 'signup' ? 'Create your account' : 'Welcome back'}</h2></div><button onClick={() => setAuthOpen(false)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5"><X /></button></div>{authError && <p className="mb-3 rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-xs text-red-200">{authError}</p>}<form onSubmit={e => { e.preventDefault(); void handleAuth(); }} className="space-y-3">{authMode === 'signup' && <input value={authName} onChange={e => setAuthName(e.target.value)} placeholder="Your name" required className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none focus:border-violet-400/50" />}<input type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="Email address" required className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none focus:border-violet-400/50" /><input type="password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder="Password (8+ characters)" minLength={8} required className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm outline-none focus:border-violet-400/50" /><button className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-3 text-sm font-bold">{authMode === 'signup' ? 'Create account' : 'Sign in'}</button></form><button onClick={() => void handleGoogle()} className="mt-3 w-full rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-slate-200">Continue with Google</button><button onClick={() => setAuthMode(authMode === 'signup' ? 'signin' : 'signup')} className="mt-4 w-full text-center text-xs text-violet-300">{authMode === 'signup' ? 'Already have an account? Sign in' : 'New to Skilvra? Create account'}</button><p className="mt-5 text-center text-[10px] leading-5 text-slate-500">Your conversations are private to your account. Free includes 40 AI messages per month.</p></div></div>}
     <aside className={'fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-white/[.07] bg-[#0d0a1a] px-4 py-5 transition-transform md:translate-x-0 ' + (mobile ? 'translate-x-0' : '-translate-x-full')}>
       <div className="flex items-center justify-between px-2">
         <button onClick={() => changeTool('assistant')} className="flex items-center gap-3" aria-label="Skilvra home">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 shadow-lg shadow-violet-900/40"><Sparkles size={22} /></span>
+          <img src="/skilvra-logo.jpg" alt="Skilvra" className="h-10 w-10 rounded-xl object-cover shadow-lg shadow-violet-900/40" />
           <span className="text-xl font-extrabold tracking-tight">skilvra<span className="text-violet-300">.</span></span>
         </button>
         <button className="md:hidden" onClick={() => setMobile(false)} aria-label="Close menu"><X /></button>
@@ -207,6 +256,13 @@ export default function App() {
       <nav className="space-y-1">
         {tools.map(t => { const Icon = t.icon; return <button key={t.id} onClick={() => changeTool(t.id)} className={'flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ' + (active === t.id ? 'bg-violet-500/15 text-violet-200 ring-1 ring-violet-300/10' : 'text-slate-400 hover:bg-white/5 hover:text-white')}><Icon size={18} /><span className="text-sm font-semibold">{t.title}</span></button>; })}
       </nav>
+      {user && recentConversations.length > 0 && <section className="mt-6 min-h-0 flex-1 overflow-y-auto pr-1">
+        <p className="mb-2 px-2 text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">Recent conversations</p>
+        <div className="space-y-1">{recentConversations.map(item => <div key={item.id} className={'group flex items-center gap-1 rounded-xl ' + (conversationId === item.id ? 'bg-violet-500/10' : 'hover:bg-white/[.04]')}>
+          <button onClick={() => openConversation(item)} className="min-w-0 flex-1 px-3 py-2 text-left"><span className="block truncate text-xs font-medium text-slate-300">{item.title}</span><span className="mt-1 block text-[10px] text-slate-500">{tools.find(tool => tool.id === item.studio)?.title || 'AI Assistant'}</span></button>
+          <button onClick={() => void removeConversation(item)} aria-label={'Delete ' + item.title} title="Delete conversation" className="mr-1 rounded-lg p-2 text-slate-600 opacity-0 transition hover:bg-red-400/10 hover:text-red-300 group-hover:opacity-100 focus:opacity-100"><Trash2 size={13} /></button>
+        </div>)}</div>
+      </section>}
       <div className="mt-auto rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[.12] to-fuchsia-500/[.05] p-4">
         <div className="flex items-center gap-2 text-sm font-bold"><Zap size={16} className="text-violet-300" /> Skilvra {usage?.plan ? usage.plan[0].toUpperCase()+usage.plan.slice(1) : 'Free'}</div>
         <p className="mt-2 text-xs leading-5 text-slate-400">{usage ? usage.remaining + ' of ' + usage.limit + ' AI messages left this month.' : 'Sign in to track your monthly AI usage.'}</p>
@@ -222,18 +278,18 @@ export default function App() {
           <button className="md:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Menu /></button>
           <div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-violet-300">One intelligent workspace</p><h1 className="text-base font-bold">{current.title}</h1></div>
         </div>
-        <div className="flex items-center gap-2">{user ? <span className="hidden max-w-[130px] truncate text-xs text-slate-400 sm:inline">{user.displayName || user.email}</span> : <button onClick={() => setAuthOpen(true)} className="rounded-full border border-violet-300/20 px-3 py-1.5 text-[11px] text-violet-200">Sign in</button>}<span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking AI…' : aiConfigured ? '● AI connected' : '● AI setup needed'}</span></div>
+        <div className="flex items-center gap-2">{user ? <span className="hidden max-w-[130px] truncate text-xs text-slate-400 sm:inline">{user.displayName || user.email}</span> : <button onClick={() => setAuthOpen(true)} className="rounded-full border border-violet-300/20 px-3 py-1.5 text-[11px] text-violet-200">Sign in</button>}<span className={'rounded-full border px-3 py-1.5 text-[11px] ' + (aiConfigured === true ? 'border-emerald-400/15 bg-emerald-400/5 text-emerald-300' : 'border-amber-400/20 bg-amber-400/5 text-amber-200')}>{aiConfigured === null ? 'Checking services…' : !isFirebaseConfigured ? '● Account setup needed' : !aiConfigured ? '● AI setup needed' : firebaseAdminConfigured === false ? '● Server setup needed' : '● Ready to test'}</span></div>
       </header>
-
-      <div className="sticky top-[72px] z-[19] border-b border-white/[.06] bg-[#090714]/90 px-4 py-3 backdrop-blur-xl sm:px-7">
-        <div className="mx-auto max-w-6xl">
-          <LiquidTabs tabs={tools.map(t => ({ id: t.id, label: t.title, icon: <t.icon size={16} /> }))} value={active} onChange={changeTool} />
-        </div>
+      <div className="sticky top-[72px] z-10 border-b border-white/[.06] bg-[#0d0a1a]/90 px-3 py-2 backdrop-blur-xl sm:px-7">
+        <nav aria-label="AI studios" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto rounded-2xl border border-white/[.07] bg-white/[.025] p-1 no-scrollbar">
+          {tools.map(tool => <motion.button key={tool.id} type="button" onClick={() => changeTool(tool.id)} whileTap={{ scale: 0.97 }} className={'relative shrink-0 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors sm:px-4 ' + (active === tool.id ? 'text-white' : 'text-slate-400 hover:text-white')}>
+            {active === tool.id && <motion.span layoutId="skilvra-active-studio" transition={{ type: 'spring', stiffness: 420, damping: 34 }} className="absolute inset-0 rounded-xl border border-violet-300/20 bg-gradient-to-r from-violet-500/25 to-fuchsia-500/20 shadow-[0_0_24px_rgba(139,92,246,.14)]" />}
+            <span className="relative z-10">{tool.title}</span>
+          </motion.button>)}
+        </nav>
       </div>
 
-      <MotionConfig reducedMotion="user">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={active} initial={{ opacity: 0, y: 16, scale: 0.99, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }} exit={{ opacity: 0, y: -10, scale: 0.995, filter: "blur(5px)" }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }} className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-7">
+      <div className="mx-auto max-w-6xl px-4 pb-24 pt-7 sm:px-7">
         {!messages.length ? <>
           <section className="relative isolate overflow-hidden rounded-[30px] border border-violet-300/15 bg-[#15102a] shadow-2xl shadow-violet-950/20">
             <div className="absolute inset-0 -z-20 bg-cover bg-center opacity-35" style={{ backgroundImage: "url('https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1800&q=85')" }} />
@@ -263,14 +319,23 @@ export default function App() {
 
           <section className="mx-auto mt-10 max-w-4xl rounded-3xl border border-white/[.08] bg-white/[.025] p-5 sm:p-7">
             <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-violet-300">A little inspiration</p><h3 className="mt-1 text-lg font-bold">What would you like to get done?</h3></div>
-            <div className="grid gap-2 sm:grid-cols-2">{ideas.assistant.map(s => <button key={s} onClick={() => send(s)} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3 text-left text-xs text-slate-300 transition hover:border-violet-400/30 hover:bg-violet-500/[.06]">{s}<span className="float-right text-violet-300">↗</span></button>)}</div>
+            <div className="grid gap-2 sm:grid-cols-2">{ideas[active].map(s => <button key={s} onClick={() => send(s)} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3 text-left text-xs text-slate-300 transition hover:border-violet-400/30 hover:bg-violet-500/[.06]">{s}<span className="float-right text-violet-300">↗</span></button>)}</div>
           </section>
         </> : <section className="mx-auto max-w-3xl space-y-5">
           <div className="mb-7 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-3"><img src={current.image} alt="" className="h-14 w-16 rounded-xl object-cover" /><div><p className="text-sm font-bold">{current.title}</p><p className="text-xs text-slate-400">{current.subtitle}</p></div></div>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-500">Your conversation · private to your account</p>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => void copyLatestResponse()} disabled={!messages.some(message => message.role === 'assistant')} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-violet-300/30 disabled:opacity-40"><ClipboardCopy size={13} /> Copy reply</button>
+              <button onClick={exportConversation} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-violet-300/30"><Download size={13} /> Export</button>
+              <button onClick={retryLastResponse} disabled={busy || !messages.some(message => message.role === 'user')} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-violet-300/30 disabled:opacity-40"><RefreshCw size={13} /> Regenerate</button>
+            </div>
+          </div>
           {messages.map((m, i) => <div key={i} className={'flex gap-3 ' + (m.role === 'user' ? 'justify-end' : '')}>{m.role === 'assistant' && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500"><Sparkles size={16} /></span>}<div className={'max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-7 ' + (m.role === 'user' ? 'bg-violet-600 text-white' : 'border border-white/10 bg-white/[.04] text-slate-200')}>{m.content}</div></div>)}
           {busy && <p className="text-sm text-slate-400">Skilvra is thinking…</p>}
         </section>}
 
+        {!isFirebaseConfigured && <div role="status" className="mx-auto mt-5 max-w-3xl rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs leading-5 text-amber-100">Preview mode: the interface is available, but sign-in and saved conversations need the Firebase web configuration. AI requests also need the server-side Firebase service account and NVIDIA API key.</div>}
         {notice && <div role="status" className="mx-auto mt-5 max-w-3xl rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs text-amber-200">{notice}</div>}
 
         {active === 'data' && <div className="mx-auto mt-7 max-w-3xl rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-4"><div className="flex items-center gap-3"><FileSpreadsheet className="text-emerald-300" /><div className="flex-1"><p className="text-sm font-semibold">Add a data file</p><p className="text-xs text-slate-500">CSV, JSON, TXT or Markdown · 1 MB max</p></div><button onClick={() => fileRef.current?.click()} className="rounded-lg border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-bold text-emerald-200">Choose file</button><input ref={fileRef} type="file" accept=".csv,.json,.txt,.md,text/*" className="hidden" onChange={e => void pickFile(e.target.files?.[0])} /></div>{fileName && <><p className="mt-3 text-xs text-emerald-300">Attached: {fileName}</p><pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-emerald-300/10 bg-black/20 p-3 text-[11px] leading-5 text-slate-300">{fileSummary}</pre>{fileProfile?.numeric.map(metric => { const maxAbs = Math.max(1, ...metric.samples.map(value => Math.abs(value))); return <div key={metric.column} className="mt-3 rounded-xl border border-emerald-300/10 bg-black/20 p-3"><div className="mb-2 flex items-center justify-between gap-2"><p className="truncate text-xs font-semibold text-emerald-100">{metric.column}</p><p className="shrink-0 text-[10px] text-slate-500">min {metric.min} · max {metric.max}</p></div><div className="flex h-20 items-end gap-1">{metric.samples.map((value, index) => <div key={index} title={String(value)} className="min-w-0 flex-1 rounded-t bg-gradient-to-t from-emerald-600/70 to-emerald-300/80" style={{ height: Math.max(5, Math.abs(value) / maxAbs * 100) + '%' }} />)}</div><p className="mt-2 text-[10px] text-slate-500">First {metric.samples.length} numeric values · average {metric.average.toFixed(2)}</p></div>; })}</>}</div>}
@@ -281,9 +346,7 @@ export default function App() {
           <p className="mt-2 text-center text-[10px] text-slate-600">AI can make mistakes. Review important information before acting.</p>
         </div>
         <footer className="mt-16 border-t border-white/[.06] pt-5 text-center text-[10px] text-slate-600">© 2026 Skilvra · One workspace. More possibilities.</footer>
-          </motion.div>
-        </AnimatePresence>
-      </MotionConfig>
+      </div>
     </main>
   </div>;
 }
