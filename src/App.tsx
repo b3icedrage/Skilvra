@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { auth, db, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, googleProvider, updateProfile, signOut, onAuthStateChanged, collection, query, where, getDocs, doc, setDoc, serverTimestamp, type User } from './firebase';
 import { ArrowUp, BarChart3, BriefcaseBusiness, FileSpreadsheet, GraduationCap, Menu, MessageSquare, Palette, Plus, Settings2, Sparkles, Workflow, X, Zap } from 'lucide-react';
+import { formatDatasetProfile, profileDataset, type DatasetProfile } from './lib/data-insights';
 
 type Tool = 'assistant' | 'business' | 'creative' | 'automation' | 'data' | 'career';
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -23,15 +24,6 @@ const ideas: Record<Tool, string[]> = {
   data: ['What insights can I find in my data?', 'Summarize this spreadsheet', 'Find unusual patterns in these numbers', 'Turn my data into a clear report'],
   career: ['Improve my CV for a job application', 'Prepare me for an interview', 'Build a 30-day learning plan', 'Help me choose a career direction'],
 };
-const systemPrompts: Record<Tool, string> = {
-  assistant: 'You are Skilvra AI Assistant. Help with research, explanations, planning and practical problem solving. Be clear, useful and honest about uncertainty.',
-  business: 'You are Skilvra Business Studio. Help people validate ideas, create realistic business plans, budgets, pricing, brands and marketing plans. Be practical and do not promise guaranteed income.',
-  creative: 'You are Skilvra Creative Studio. Create polished marketing copy, social posts, emails, documents, presentations and original ideas. Ask only for essential missing details.',
-  automation: 'You are Skilvra Automation Architect. Design practical workflows with triggers, actions, conditions and integrations. Clearly distinguish a proposed workflow from one that has actually been connected or executed.',
-  data: 'You are Skilvra Data Studio. Analyse the user-provided data carefully, show calculations where useful, explain findings and limitations, and never invent data.',
-  career: 'You are Skilvra Learning and Career Coach. Help users learn, study, improve CVs and prepare for interviews. Be encouraging, accurate and practical.',
-};
-
 export default function App() {
   const [active, setActive] = useState<Tool>('assistant');
   const [prompt, setPrompt] = useState('');
@@ -41,6 +33,8 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [fileName, setFileName] = useState('');
   const [fileText, setFileText] = useState('');
+  const [fileSummary, setFileSummary] = useState('');
+  const [fileProfile, setFileProfile] = useState<DatasetProfile | null>(null);
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -95,9 +89,9 @@ export default function App() {
     setBusy(true);
     setNotice('');
     try {
-      const fileContext = active === 'data' && fileText ? '\n\nUser file ' + fileName + ':\n' + fileText.slice(0, 18000) : '';
+      const fileContext = active === 'data' && fileText ? 'Dataset profile and source excerpt:\n' + fileSummary + '\n\nSource content:\n' + fileText.slice(0, 18000) : '';
       const token = await user.getIdToken();
-      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next, system: systemPrompts[active] + fileContext }) });
+      const r = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ messages: next, studio: active, context: fileContext }) });
       const responseText = await r.text();
       let d: { error?: string; text?: string; usage?: { used: number; limit: number; plan: string } };
       try {
@@ -131,13 +125,21 @@ export default function App() {
 
   async function pickFile(file?: File) {
     if (!file) return;
-    if (file.size > 200000) { setNotice('This first version supports files up to 200 KB.'); return; }
-    if (file.type.startsWith('text/') || /\.(csv|json|md|txt)$/i.test(file.name)) {
-      setFileName(file.name);
-      setFileText((await file.text()).slice(0, 18000));
-      setNotice('File added to this analysis session.');
+    if (file.size > 1_000_000) { setNotice('Choose a file smaller than 1 MB for this analysis session.'); return; }
+    if (file.type.startsWith('text/') || /\\.(csv|json|md|txt)$/i.test(file.name)) {
+      try {
+        const raw = (await file.text()).slice(0, 40_000);
+        const profile = profileDataset(file.name, raw);
+        setFileName(file.name);
+        setFileText(raw.slice(0, 18_000));
+        setFileSummary(formatDatasetProfile(profile));
+        setFileProfile(profile);
+        setNotice('File added. Skilvra has prepared a quick data profile for your analysis.');
+      } catch {
+        setNotice('Skilvra could not read this file. Try a valid CSV, JSON, Markdown or text file.');
+      }
     } else {
-      setNotice('This version reads CSV, JSON, Markdown and text files. PDF and Excel parsing are not connected yet.');
+      setNotice('Supported formats: CSV, JSON, Markdown and plain text. PDF and Excel import are not connected yet.');
     }
   }
 
@@ -242,7 +244,7 @@ export default function App() {
 
           <section className="mx-auto mt-10 max-w-4xl rounded-3xl border border-white/[.08] bg-white/[.025] p-5 sm:p-7">
             <div className="mb-4"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-violet-300">A little inspiration</p><h3 className="mt-1 text-lg font-bold">What would you like to get done?</h3></div>
-            <div className="grid gap-2 sm:grid-cols-2">{ideas.assistant.map(s => <button key={s} onClick={() => send(s)} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3 text-left text-xs text-slate-300 transition hover:border-violet-400/30 hover:bg-violet-500/[.06]">{s}<span className="float-right text-violet-300">↗</span></button>)}</div>
+            <div className="grid gap-2 sm:grid-cols-2">{ideas[active].map(s => <button key={s} onClick={() => send(s)} className="rounded-xl border border-white/[.08] bg-white/[.025] p-3 text-left text-xs text-slate-300 transition hover:border-violet-400/30 hover:bg-violet-500/[.06]">{s}<span className="float-right text-violet-300">↗</span></button>)}</div>
           </section>
         </> : <section className="mx-auto max-w-3xl space-y-5">
           <div className="mb-7 flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.03] p-3"><img src={current.image} alt="" className="h-14 w-16 rounded-xl object-cover" /><div><p className="text-sm font-bold">{current.title}</p><p className="text-xs text-slate-400">{current.subtitle}</p></div></div>
@@ -252,7 +254,7 @@ export default function App() {
 
         {notice && <div role="status" className="mx-auto mt-5 max-w-3xl rounded-xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs text-amber-200">{notice}</div>}
 
-        {active === 'data' && <div className="mx-auto mt-7 max-w-3xl rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-4"><div className="flex items-center gap-3"><FileSpreadsheet className="text-emerald-300" /><div className="flex-1"><p className="text-sm font-semibold">Add a data file</p><p className="text-xs text-slate-500">CSV, JSON, TXT or Markdown · 200 KB max</p></div><button onClick={() => fileRef.current?.click()} className="rounded-lg border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-bold text-emerald-200">Choose file</button><input ref={fileRef} type="file" accept=".csv,.json,.txt,.md,text/*" className="hidden" onChange={e => void pickFile(e.target.files?.[0])} /></div>{fileName && <p className="mt-3 text-xs text-emerald-300">Attached: {fileName}</p>}</div>}
+        {active === 'data' && <div className="mx-auto mt-7 max-w-3xl rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-4"><div className="flex items-center gap-3"><FileSpreadsheet className="text-emerald-300" /><div className="flex-1"><p className="text-sm font-semibold">Add a data file</p><p className="text-xs text-slate-500">CSV, JSON, TXT or Markdown · 1 MB max</p></div><button onClick={() => fileRef.current?.click()} className="rounded-lg border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-bold text-emerald-200">Choose file</button><input ref={fileRef} type="file" accept=".csv,.json,.txt,.md,text/*" className="hidden" onChange={e => void pickFile(e.target.files?.[0])} /></div>{fileName && <><p className="mt-3 text-xs text-emerald-300">Attached: {fileName}</p><pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-emerald-300/10 bg-black/20 p-3 text-[11px] leading-5 text-slate-300">{fileSummary}</pre>{fileProfile?.numeric.map(metric => { const maxAbs = Math.max(1, ...metric.samples.map(value => Math.abs(value))); return <div key={metric.column} className="mt-3 rounded-xl border border-emerald-300/10 bg-black/20 p-3"><div className="mb-2 flex items-center justify-between gap-2"><p className="truncate text-xs font-semibold text-emerald-100">{metric.column}</p><p className="shrink-0 text-[10px] text-slate-500">min {metric.min} · max {metric.max}</p></div><div className="flex h-20 items-end gap-1">{metric.samples.map((value, index) => <div key={index} title={String(value)} className="min-w-0 flex-1 rounded-t bg-gradient-to-t from-emerald-600/70 to-emerald-300/80" style={{ height: Math.max(5, Math.abs(value) / maxAbs * 100) + '%' }} />)}</div><p className="mt-2 text-[10px] text-slate-500">First {metric.samples.length} numeric values · average {metric.average.toFixed(2)}</p></div>; })}</>}</div>}
         {active === 'automation' && <div className="mx-auto mt-7 max-w-3xl rounded-2xl border border-cyan-300/10 bg-cyan-400/[.04] p-4 text-xs leading-6 text-slate-400"><b className="text-cyan-200">Workflow design mode.</b> Describe a repetitive task. Skilvra can design triggers, steps, conditions and integrations. Live app connections and execution are not enabled yet.</div>}
 
         <div className="sticky bottom-3 z-10 mx-auto mt-8 max-w-3xl">

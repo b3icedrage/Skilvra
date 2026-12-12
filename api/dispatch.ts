@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { adminAuth, adminDb } from '../server/firebase-admin';
+import { buildStudioSystemPrompt, getNvidiaModel } from './_lib/studio-ai';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 type ApiRequest = IncomingMessage & {
@@ -128,9 +129,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     });
   }
 
-  const model = process.env.NVIDIA_NIM_MODEL?.trim() || 'nvidia/nemotron-3.5-bolt-e4b';
+  const model = getNvidiaModel();
   const chatMessages = [
-    { role: 'system', content: String(body.system || 'You are Skilvra AI.').slice(0, 22_000) },
+    { role: 'system', content: buildStudioSystemPrompt(body.studio, body.context) },
     ...messages.map(message => ({ role: message.role, content: message.content })),
   ];
 

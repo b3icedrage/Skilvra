@@ -45,7 +45,7 @@ cp .env.example .env
 npm run dev
 ```
 
-The Vite client reads Firebase web configuration from the environment. The deployed Vercel API uses `api/dispatch.ts` and the Firebase Admin service account. The local Express development server has not yet been migrated to the NVIDIA + authenticated API flow; use a Vercel preview to test the complete account and usage flow.
+The Vite client reads Firebase web configuration from the environment. The deployed Vercel API uses `api/dispatch.ts` and the Firebase Admin service account. Local development and Vercel now share the same server-side studio prompt engine and NVIDIA NIM model configuration. Vercel additionally enforces Firebase authentication and monthly Firestore quotas; local development uses its local IP rate limiter and is intended only for the developer's device.
 
 ## Environment variables
 
@@ -62,6 +62,23 @@ Never prefix `NVIDIA_API_KEY` or `FIREBASE_SERVICE_ACCOUNT_JSON` with `VITE_`.
 
 - AI responses require a valid `NVIDIA_API_KEY`.
 - Automation is a workflow-design assistant, not an execution engine.
-- Data uploads currently read CSV, JSON, TXT and Markdown text in the browser; PDF/XLSX parsing and large-file processing are not implemented.
+- Data Studio accepts CSV, JSON, TXT and Markdown files up to 1 MB, creates a browser-side row/column/numeric profile with compact numeric bar previews, and sends a bounded text excerpt to AI. PDF/XLSX parsing and large-file processing are not implemented.
+- Creative Studio generates text and creative concepts; direct image generation and export integrations are not connected.
+- Automation Studio designs workflows but does not execute external integrations.
 - Pro and Business checkout, payment webhooks, cancellation handling and customer billing portal are not connected.
 - Team collaboration and multi-seat Business workspaces are planned, not active.
+
+
+## Shared AI engine
+
+All six studios call the same server-side NVIDIA NIM service. The browser sends a studio identifier and optional reference context; the server selects the trusted specialist instructions, adds shared safety and accuracy rules, and calls the configured NVIDIA model. This keeps provider configuration, model selection and studio behavior consistent across the app.
+
+Studio behavior:
+- **AI Assistant:** explanations, planning, research from supplied context and problem solving.
+- **Business Studio:** idea validation, customer definition, pricing, budgets, launch plans and marketing.
+- **Creative Studio:** ready-to-use copy, campaigns, social posts, scripts and creative concepts.
+- **Automation Studio:** workflow specifications with triggers, actions, conditions, permissions, error handling and success metrics.
+- **Data Studio:** dataset profiling, transparent calculations, anomalies and data-quality caveats.
+- **Learning & Career:** step-by-step tutoring, exercises, CV support and interview practice.
+
+Data profiling is performed in the browser for supported text-based files. Numeric summaries are descriptive and should not be treated as proof of causation or statistical significance.
