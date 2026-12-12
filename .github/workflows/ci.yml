@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - feature/nowpayments-marketplace-migration
+      - 'feat/**'
   pull_request:
     branches:
       - main
@@ -16,4 +17,5 @@ jobs:
         with:
           bun-version: latest
       - run: bun install
+      - run: bun run test
       - run: bun run build
