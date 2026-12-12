@@ -36,6 +36,41 @@ async function send(chatId: string, text: string) {
 }
 
 export default async function handler(req: any, res: any) {
+  if (req.method === 'GET' && req.query?.setup) {
+    const expected = process.env.TELEGRAM_SETUP_KEY?.trim();
+    if (!expected || String(req.query.setup) !== expected) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+    try {
+      const db = adminDb();
+      const setupRef = db.collection('systemSettings').doc('telegramWebhookSetup');
+      const prior = await setupRef.get();
+      if (prior.exists && prior.data()?.completed) {
+        return res.status(409).json({ error: 'Webhook setup already completed' });
+      }
+      const webhookUrl = 'https://skilvra-git-feat-nowpaymen-ea9400-uknownname1001-2393s-projects.vercel.app/api/telegram/payout-bot';
+      const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+      if (!secret || !process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_ADMIN_CHAT_ID) {
+        return res.status(500).json({ error: 'Telegram Preview environment is incomplete' });
+      }
+      const result: any = await telegram('setWebhook', {
+        url: webhookUrl,
+        secret_token: secret,
+        allowed_updates: ['message'],
+        drop_pending_updates: false,
+      });
+      if (!result?.ok) throw new Error('Telegram rejected webhook registration');
+      await setupRef.set({
+        completed: true,
+        webhookUrl,
+        registeredAt: new Date(),
+      }, { merge: true });
+      return res.status(200).json({ ok: true, webhook: 'registered' });
+    } catch (error) {
+      console.error('Telegram webhook setup error:', error);
+      return res.status(502).json({ error: 'Webhook registration failed' });
+    }
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });
