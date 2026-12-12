@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminAuth, adminDb } from "../../../../server/firebase-admin";
+import { adminAuth, adminDb } from "../../../../lib/firebase-admin";
 export const runtime="nodejs";
 const validWhop=(v:unknown)=>typeof v==="string"&&/^https:\/\/(www\.)?whop\.com\//i.test(v)&&v.length<1500;
 export async function GET(){try{const snap=await adminDb().collection("marketplaceListings").where("status","==","active").limit(60).get();const listings=snap.docs.map(d=>({id:d.id,...d.data()}));return NextResponse.json({listings});}catch(e){console.error("[marketplace:list]",e instanceof Error?e.message:"error");return NextResponse.json({listings:[],warning:"Marketplace storage is not configured."});}}
